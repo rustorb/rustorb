@@ -113,3 +113,16 @@ no case) and of the server (/proc, over the client's run), divided by
 `total_calls`, and the server's resident memory after it printed its IOR and
 at its peak (VmHWM). macOS has no /proc: there the server's CPU time comes from
 `ps` (10 ms steps) and only the memory after start is recorded.
+
+### Windows
+
+`python interop/bench/run-bench.py` runs on Windows too (PowerShell, Python
+3.12+), for the Rust, C++, Python, Java, C# and C programs. The C and C++
+programs are built with MSVC: run-bench.py uses `cl` and `link` from PATH (a
+Developer Command Prompt) or else from `vcvars64.bat` of the newest Visual
+Studio or Build Tools with the C++ tools. The C program has a small Win32
+shim for the pthread and clock calls it uses. The CPU time of the client and
+the server comes from `GetProcessTimes`, the memory is the working set (and its
+peak). Context switches per call are not recorded (there is no cheap
+per-process counter), and `giop:unix` does not apply. The Ruby binding and
+omniORB C++ are skipped on Windows.
