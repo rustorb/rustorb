@@ -7,6 +7,13 @@ break the API).
 
 ## [Unreleased]
 
+### Changed
+
+- Windows: ORB_init starts Winsock (about 1 ms on the test machine), which
+  the first connection started before. The first call to a server on the
+  same machine went from 1.7 to 0.6 ms (omniORB's is 0.6 ms); ORB_init takes
+  that much longer and the process as long as before (#229).
+
 ## [0.8.0] - 2026-11-28
 
 The speed release (#203, docs/perf-plan.md): fewer thread switches per
