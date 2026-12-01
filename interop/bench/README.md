@@ -124,5 +124,9 @@ Studio or Build Tools with the C++ tools. The C program has a small Win32
 shim for the pthread and clock calls it uses. The CPU time of the client and
 the server comes from `GetProcessTimes`, the memory is the working set (and its
 peak). Context switches per call are not recorded (there is no cheap
-per-process counter), and `giop:unix` does not apply. The Ruby binding and
-omniORB C++ are skipped on Windows.
+per-process counter), and `giop:unix` does not apply. The Ruby binding is
+skipped on Windows. omniORB C++ and omniORBpy work with a Windows build of
+omniORB (README.win32.txt: Cygwin's make and MSVC): set `OMNIORB_PREFIX` to
+its top directory and `OMNIIDL` to `bin\x86_win32\omniidl.exe`; the DLLs in
+`bin\x86_win32` go on PATH and `lib\python` and `lib\x86_win32` on
+PYTHONPATH.

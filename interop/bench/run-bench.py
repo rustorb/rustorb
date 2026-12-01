@@ -37,8 +37,9 @@ GetProcessTimes), and the server's resident memory after start and at its
 peak (the peak on Linux and Windows, where it is the working set).
 
 On Windows the C and C++ programs are built with MSVC (cl from PATH, or from
-the newest Visual Studio's vcvars64.bat); the Ruby binding and omniORB C++
-are skipped, and context switches are not recorded.
+the newest Visual Studio's vcvars64.bat), omniORB C++ against a Windows
+build of omniORB (OMNIORB_PREFIX, OMNIIDL=PREFIX/bin/x86_win32/omniidl.exe);
+the Ruby binding is skipped, and context switches are not recorded.
 
 omniORB: OMNIIDL (default `omniidl`, e.g. "python3.12 /usr/bin/omniidl" when
 the omniidl script's python is not the default one) and OMNIORB_PREFIX
@@ -253,10 +254,14 @@ class Impls:
         self.args = args
         self.skipped = {}
         self.env = dict(os.environ)
-        self.omniidl = shlex.split(os.environ.get("OMNIIDL", "omniidl"))
+        # posix=False on Windows: backslashes in the path stay.
+        self.omniidl = shlex.split(os.environ.get("OMNIIDL", "omniidl"), posix=not WINDOWS)
         self.prefix = os.environ.get("OMNIORB_PREFIX")
         if not self.prefix and shutil.which(self.omniidl[-1]):
             self.prefix = os.path.dirname(os.path.dirname(shutil.which(self.omniidl[-1])))
+            if WINDOWS:
+                # A Windows build has omniidl.exe in PREFIX\bin\x86_win32.
+                self.prefix = os.path.dirname(self.prefix)
 
     def dir(self, impl):
         return os.path.join(BUILD, impl)
@@ -427,11 +432,6 @@ class Impls:
             shutil.copy(os.path.join(ext, "rustorb_ext." + dlext), os.path.join(rt, "rustorb"))
             return True
         if impl in ("omniorbcpp", "omniorbpy"):
-            if WINDOWS and impl == "omniorbcpp":
-                # omniORB's Windows libraries carry the version in their
-                # names; building against them is not done yet.
-                self.skipped[impl] = "omniORB C++ is not built on Windows by this script"
-                return False
             if not self.prefix:
                 self.skipped[impl] = "omniidl not found (OMNIIDL, OMNIORB_PREFIX)"
                 return False
@@ -445,11 +445,26 @@ class Impls:
                 return True
             os.makedirs(d, exist_ok=True)
             if impl == "omniorbpy":
-                run(self.omniidl + ["-bpython", "-C", d, IDL])
+                run(self.omniidl + ["-bpython", "-C", d, IDL], env=self.env_of(impl))
                 return True
             run(self.omniidl + ["-bcxx", "-Wba", "-Wbh=.hh", "-Wbs=SK.cc", "-Wbd=DynSK.cc",
-                                IDL], cwd=d)
-            cxx = os.environ.get("CXX", "c++" if platform.system() == "Darwin" else "g++")
+                                IDL], cwd=d, env=self.env_of(impl))
+            if WINDOWS:
+                # The DLLs of a Windows build of omniORB (README.win32.txt):
+                # the import libraries in PREFIX\lib\x86_win32, the macros
+                # its build passes to the compiler.
+                lib = os.path.join(self.prefix, "lib", "x86_win32")
+                msvc_build(["/std:c++17", "/EHsc", "/GR", "/D__WIN32__", "/D__x86__",
+                            "/D__NT__", "/D__OSVERSION__=4", "/D_WIN32_WINNT=0x0601",
+                            "/I" + d, "/I" + os.path.join(self.prefix, "include")],
+                           [os.path.join(HERE, "omniorb-cpp", "bench.cc"),
+                            os.path.join(d, "BenchSK.cc"), os.path.join(d, "BenchDynSK.cc")],
+                           [os.path.join(lib, n) for n in ("omniORB4_rt.lib",
+                                                           "omniDynamic4_rt.lib",
+                                                           "omnithread_rt.lib")] +
+                           ["mswsock.lib"], os.path.join(d, "bench.exe"))
+                return True
+            cxx =os.environ.get("CXX", "c++" if platform.system() == "Darwin" else "g++")
             run([cxx, "-std=c++17", "-O2", "-I" + d, "-I" + os.path.join(self.prefix, "include"),
                  os.path.join(HERE, "omniorb-cpp", "bench.cc"), os.path.join(d, "BenchSK.cc"),
                  os.path.join(d, "BenchDynSK.cc"), "-L" + os.path.join(self.prefix, "lib"),
@@ -482,9 +497,13 @@ class Impls:
             env["RUBYLIB"] = os.pathsep.join([os.path.join(d, "rt"), os.path.join(d, "gen")])
         if impl == "omniorbpy":
             paths = [self.dir(impl)]
+            # Windows build: the modules in PREFIX\lib\python, the
+            # extensions (_omnipy.pyd) in PREFIX\lib\x86_win32.
             for py in (os.path.join(self.prefix, "python"),
                        os.path.join(self.prefix, "lib", "python%d.%d" % sys.version_info[:2],
-                                    "site-packages")):
+                                    "site-packages"),
+                       os.path.join(self.prefix, "lib", "python"),
+                       os.path.join(self.prefix, "lib", "x86_win32")):
                 if os.path.isdir(py):
                     paths.append(py)
             env["PYTHONPATH"] = os.pathsep.join(filter(None, paths + [env.get("PYTHONPATH")]))
