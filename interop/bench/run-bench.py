@@ -32,8 +32,14 @@ their sum. Each run is repeated --repeat times (default 3, a fresh server
 each time); the tables show the median.
 
 For each case in pairs mode the script also records the CPU time the client
-and the server used (Linux: /proc and wait4; macOS: ps and wait4), and the
-server's resident memory after start and at its peak (the peak on Linux only).
+and the server used (Linux: /proc and wait4; macOS: ps and wait4; Windows:
+GetProcessTimes), and the server's resident memory after start and at its
+peak (the peak on Linux and Windows, where it is the working set).
+
+On Windows the C and C++ programs are built with MSVC (cl from PATH, or from
+the newest Visual Studio's vcvars64.bat), omniORB C++ against a Windows
+build of omniORB (OMNIORB_PREFIX, OMNIIDL=PREFIX/bin/x86_win32/omniidl.exe);
+the Ruby binding is skipped, and context switches are not recorded.
 
 omniORB: OMNIIDL (default `omniidl`, e.g. "python3.12 /usr/bin/omniidl" when
 the omniidl script's python is not the default one) and OMNIORB_PREFIX
@@ -79,6 +85,8 @@ ROOT = os.path.dirname(INTEROP)
 IDL = os.path.join(HERE, "Bench.idl")
 BUILD = os.path.join(INTEROP, "out", "bench-build")
 LINUX = platform.system() == "Linux"
+WINDOWS = platform.system() == "Windows"
+EXE = ".exe" if WINDOWS else ""
 
 IMPLS = ["rustorb", "rustorbcpp", "rustorbpy", "rustorbjava", "rustorbcs", "rustorbc",
          "rustorbrb", "omniorbcpp", "omniorbpy"]
@@ -100,6 +108,10 @@ def log(msg):
 
 def run(cmd, **kw):
     log("$ " + " ".join(cmd))
+    if WINDOWS and kw.get("env"):
+        # CreateProcess looks the program up on this process's PATH, not
+        # on the PATH of env (cl from msvc_env).
+        cmd = [shutil.which(cmd[0], path=kw["env"].get("PATH")) or cmd[0]] + cmd[1:]
     subprocess.run(cmd, check=True, **kw)
 
 
@@ -111,6 +123,130 @@ def capture(cmd):
 
 
 # ---------------------------------------------------------------------------
+# Windows: MSVC and the process counters (GetProcessTimes, the working set)
+
+_msvc_env = None
+
+
+def msvc_env():
+    """The environment with MSVC's cl and link on PATH: this one when cl is
+    there already (a Developer Command Prompt), else the one vcvars64.bat of
+    the newest Visual Studio (or Build Tools) with the C++ tools makes."""
+    global _msvc_env
+    if _msvc_env is not None:
+        return _msvc_env
+    env = dict(os.environ)
+    if not shutil.which("cl"):
+        vswhere = os.path.join(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"),
+                               "Microsoft Visual Studio", "Installer", "vswhere.exe")
+        if not os.path.exists(vswhere):
+            raise OSError("cl not found and no vswhere.exe")
+        vs = capture([vswhere, "-latest", "-products", "*", "-requires",
+                      "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
+                      "-property", "installationPath"])
+        bat = os.path.join(vs, "VC", "Auxiliary", "Build", "vcvars64.bat")
+        if not vs or not os.path.exists(bat):
+            raise OSError("cl not found and no vcvars64.bat")
+        out = subprocess.run('"%s" >nul && set' % bat, shell=True, capture_output=True,
+                             text=True, check=True).stdout
+        env = {}
+        for line in out.splitlines():
+            k, sep, v = line.partition("=")
+            if sep and k:
+                env[k] = v
+    _msvc_env = env
+    return env
+
+
+# What the static rustorb_ffi.lib needs from the system (c/CMakeLists.txt).
+WIN_SYSTEM_LIBS = ["ws2_32.lib", "userenv.lib", "ntdll.lib", "bcrypt.lib", "advapi32.lib"]
+
+
+def msvc_build(flags, sources, libs, exe):
+    """Compiles sources with cl (each to its own object: bench.cc and
+    Bench.cc are one name on Windows) and links them with libs into exe."""
+    env = msvc_env()
+    d = os.path.dirname(exe)
+    objs = []
+    for i, src in enumerate(sources):
+        obj = os.path.join(d, "obj%d.obj" % i)
+        run(["cl", "/nologo", "/c", "/O2", "/MD", "/utf-8"] + flags + [src, "/Fo" + obj],
+            env=env)
+        objs.append(obj)
+    run(["link", "/nologo", "/out:" + exe] + objs + libs + WIN_SYSTEM_LIBS, env=env)
+
+if WINDOWS:
+    import ctypes
+    from ctypes import wintypes
+
+    _k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    _k32.OpenProcess.restype = wintypes.HANDLE
+    _k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    _k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    _k32.GetProcessTimes.argtypes = [wintypes.HANDLE] + [ctypes.POINTER(wintypes.FILETIME)] * 4
+
+    class _PMC(ctypes.Structure):
+        _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD),
+                    ("PeakWorkingSetSize", ctypes.c_size_t), ("WorkingSetSize", ctypes.c_size_t),
+                    ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+                    ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                    ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+                    ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                    ("PagefileUsage", ctypes.c_size_t), ("PeakPagefileUsage", ctypes.c_size_t)]
+
+    _k32.K32GetProcessMemoryInfo.argtypes = [wintypes.HANDLE, ctypes.POINTER(_PMC),
+                                              wintypes.DWORD]
+    _PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+
+
+def _win_handle_call(pid, handle, fn):
+    """fn(handle) on handle, or on a handle of pid opened for it."""
+    if handle is not None:
+        return fn(int(handle))
+    h = _k32.OpenProcess(_PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+    if not h:
+        return None
+    try:
+        return fn(h)
+    finally:
+        _k32.CloseHandle(h)
+
+
+def win_cpu(pid=None, handle=None):
+    """CPU seconds (user + kernel) of a process (GetProcessTimes)."""
+    def fn(h):
+        c, e, k, u = (wintypes.FILETIME() for _ in range(4))
+        if not _k32.GetProcessTimes(h, ctypes.byref(c), ctypes.byref(e), ctypes.byref(k),
+                                    ctypes.byref(u)):
+            return None
+        ticks = lambda ft: (ft.dwHighDateTime << 32) | ft.dwLowDateTime  # noqa: E731
+        return (ticks(k) + ticks(u)) / 1e7
+    return _win_handle_call(pid, handle, fn)
+
+
+def win_mem(pid=None, handle=None):
+    """(working set, peak working set) of a process, in bytes."""
+    def fn(h):
+        pmc = _PMC()
+        pmc.cb = ctypes.sizeof(_PMC)
+        if not _k32.K32GetProcessMemoryInfo(h, ctypes.byref(pmc), pmc.cb):
+            return None
+        return pmc.WorkingSetSize, pmc.PeakWorkingSetSize
+    return _win_handle_call(pid, handle, fn)
+
+
+def kill_tree(p, sig=None):
+    """Ends p (and, on POSIX, its process group)."""
+    try:
+        if WINDOWS:
+            p.kill()
+        else:
+            os.killpg(p.pid, sig if sig is not None else signal.SIGKILL)
+    except OSError:
+        pass
+
+
+# ---------------------------------------------------------------------------
 # Implementations
 
 class Impls:
@@ -118,10 +254,14 @@ class Impls:
         self.args = args
         self.skipped = {}
         self.env = dict(os.environ)
-        self.omniidl = shlex.split(os.environ.get("OMNIIDL", "omniidl"))
+        # posix=False on Windows: backslashes in the path stay.
+        self.omniidl = shlex.split(os.environ.get("OMNIIDL", "omniidl"), posix=not WINDOWS)
         self.prefix = os.environ.get("OMNIORB_PREFIX")
         if not self.prefix and shutil.which(self.omniidl[-1]):
             self.prefix = os.path.dirname(os.path.dirname(shutil.which(self.omniidl[-1])))
+            if WINDOWS:
+                # A Windows build has omniidl.exe in PREFIX\bin\x86_win32.
+                self.prefix = os.path.dirname(self.prefix)
 
     def dir(self, impl):
         return os.path.join(BUILD, impl)
@@ -147,7 +287,17 @@ class Impls:
             run(["cargo", "build", "--release", "--locked", "-p", "rustorb-ffi"], cwd=ROOT)
             os.makedirs(d, exist_ok=True)
             run([sys.executable, "-m", "rustorb_idl", "-bc++11", "-C", d, IDL])
-            cxx = os.environ.get("CXX", "c++" if platform.system() == "Darwin" else "g++")
+            if WINDOWS:
+                msvc_build(["/std:c++17", "/EHsc",
+                            "/I" + os.path.join(ROOT, "cpp", "include"),
+                            "/I" + os.path.join(ROOT, "crates", "rustorb-ffi", "include"),
+                            "/I" + d],
+                           [os.path.join(HERE, "rustorb-cpp", "bench.cc"),
+                            os.path.join(d, "Bench.cc")],
+                           [os.path.join(ROOT, "target", "release", "rustorb_ffi.lib")],
+                           os.path.join(d, "bench.exe"))
+                return True
+            cxx =os.environ.get("CXX", "c++" if platform.system() == "Darwin" else "g++")
             libs = (["-framework", "CoreFoundation", "-framework", "Security", "-lpthread", "-lm"]
                     if platform.system() == "Darwin" else
                     ["-static-libstdc++", "-static-libgcc", "-lpthread", "-ldl", "-lm"])
@@ -168,9 +318,11 @@ class Impls:
                 shutil.copytree(os.path.join(ROOT, "python", "rustorb"),
                                 os.path.join(lib, "rustorb"),
                                 ignore=shutil.ignore_patterns("_native*", "__pycache__"))
-                native = "lib_native.dylib" if platform.system() == "Darwin" else "lib_native.so"
+                native, dest = (("_native.dll", "_native.pyd") if WINDOWS else
+                                ("lib_native.dylib" if platform.system() == "Darwin" else
+                                 "lib_native.so", "_native.abi3.so"))
                 shutil.copy(os.path.join(ROOT, "target", "release", native),
-                            os.path.join(lib, "rustorb", "_native.abi3.so"))
+                            os.path.join(lib, "rustorb", dest))
                 run([sys.executable, "-m", "rustorb_idl", "-bpython", "-C",
                      os.path.join(d, "stubs"), IDL])
             return True
@@ -226,9 +378,21 @@ class Impls:
             run(["cmake", "-S", os.path.join(ROOT, "c"), "-B", os.path.join(d, "build"),
                  "-DCMAKE_BUILD_TYPE=Release", "-DRUSTORB_BUILD_TESTS=OFF"],
                 stdout=subprocess.DEVNULL)
-            run(["cmake", "--build", os.path.join(d, "build")], stdout=subprocess.DEVNULL)
+            # --config: the Visual Studio generator (Windows) picks the
+            # configuration at build time.
+            run(["cmake", "--build", os.path.join(d, "build"), "--config", "Release"],
+                stdout=subprocess.DEVNULL)
             run([sys.executable, "-m", "rustorb_idl", "-bc", "-C", d, IDL])
-            cc = os.environ.get("CC", "cc")
+            if WINDOWS:
+                msvc_build(["/std:c11", "/I" + os.path.join(ROOT, "c", "include"),
+                            "/I" + os.path.join(ROOT, "crates", "rustorb-ffi", "include"),
+                            "/I" + d],
+                           [os.path.join(HERE, "c", "bench.c"), os.path.join(d, "Bench.c")],
+                           [os.path.join(d, "build", "Release", "rustorb_c.lib"),
+                            os.path.join(ROOT, "target", "release", "rustorb_ffi.lib")],
+                           os.path.join(d, "bench.exe"))
+                return True
+            cc =os.environ.get("CC", "cc")
             libs = (["-framework", "CoreFoundation", "-framework", "Security", "-lpthread", "-lm"]
                     if platform.system() == "Darwin" else
                     ["-static-libgcc", "-lpthread", "-ldl", "-lm"])
@@ -240,6 +404,11 @@ class Impls:
                 ["-o", os.path.join(d, "bench")])
             return True
         if impl == "rustorbrb":
+            if WINDOWS:
+                # The Ruby binding is built and tested on Linux and macOS only
+                # (.github/workflows/ci.yml).
+                self.skipped[impl] = "the Ruby binding does not build on Windows"
+                return False
             if not shutil.which("ruby"):
                 self.skipped[impl] = "ruby not found"
                 return False
@@ -276,11 +445,26 @@ class Impls:
                 return True
             os.makedirs(d, exist_ok=True)
             if impl == "omniorbpy":
-                run(self.omniidl + ["-bpython", "-C", d, IDL])
+                run(self.omniidl + ["-bpython", "-C", d, IDL], env=self.env_of(impl))
                 return True
             run(self.omniidl + ["-bcxx", "-Wba", "-Wbh=.hh", "-Wbs=SK.cc", "-Wbd=DynSK.cc",
-                                IDL], cwd=d)
-            cxx = os.environ.get("CXX", "c++" if platform.system() == "Darwin" else "g++")
+                                IDL], cwd=d, env=self.env_of(impl))
+            if WINDOWS:
+                # The DLLs of a Windows build of omniORB (README.win32.txt):
+                # the import libraries in PREFIX\lib\x86_win32, the macros
+                # its build passes to the compiler.
+                lib = os.path.join(self.prefix, "lib", "x86_win32")
+                msvc_build(["/std:c++17", "/EHsc", "/GR", "/D__WIN32__", "/D__x86__",
+                            "/D__NT__", "/D__OSVERSION__=4", "/D_WIN32_WINNT=0x0601",
+                            "/I" + d, "/I" + os.path.join(self.prefix, "include")],
+                           [os.path.join(HERE, "omniorb-cpp", "bench.cc"),
+                            os.path.join(d, "BenchSK.cc"), os.path.join(d, "BenchDynSK.cc")],
+                           [os.path.join(lib, n) for n in ("omniORB4_rt.lib",
+                                                           "omniDynamic4_rt.lib",
+                                                           "omnithread_rt.lib")] +
+                           ["mswsock.lib"], os.path.join(d, "bench.exe"))
+                return True
+            cxx =os.environ.get("CXX", "c++" if platform.system() == "Darwin" else "g++")
             run([cxx, "-std=c++17", "-O2", "-I" + d, "-I" + os.path.join(self.prefix, "include"),
                  os.path.join(HERE, "omniorb-cpp", "bench.cc"), os.path.join(d, "BenchSK.cc"),
                  os.path.join(d, "BenchDynSK.cc"), "-L" + os.path.join(self.prefix, "lib"),
@@ -291,13 +475,19 @@ class Impls:
 
     @staticmethod
     def ffi_lib():
+        if WINDOWS:
+            return "rustorb_ffi.dll"
         return "librustorb_ffi.dylib" if platform.system() == "Darwin" else "librustorb_ffi.so"
 
     def env_of(self, impl):
         env = dict(self.env)
         if impl.startswith("omniorb") and self.prefix:
             lib = os.path.join(self.prefix, "lib")
-            var = "DYLD_LIBRARY_PATH" if platform.system() == "Darwin" else "LD_LIBRARY_PATH"
+            var = ("PATH" if WINDOWS else
+                   "DYLD_LIBRARY_PATH" if platform.system() == "Darwin" else "LD_LIBRARY_PATH")
+            if WINDOWS:
+                # The DLLs are in bin\x86_win32 of an omniORB build.
+                lib = os.pathsep.join([os.path.join(self.prefix, "bin", "x86_win32"), lib])
             env[var] = os.pathsep.join(filter(None, [lib, env.get(var)]))
         if impl == "rustorbpy":
             d = self.dir(impl)
@@ -307,9 +497,13 @@ class Impls:
             env["RUBYLIB"] = os.pathsep.join([os.path.join(d, "rt"), os.path.join(d, "gen")])
         if impl == "omniorbpy":
             paths = [self.dir(impl)]
+            # Windows build: the modules in PREFIX\lib\python, the
+            # extensions (_omnipy.pyd) in PREFIX\lib\x86_win32.
             for py in (os.path.join(self.prefix, "python"),
                        os.path.join(self.prefix, "lib", "python%d.%d" % sys.version_info[:2],
-                                    "site-packages")):
+                                    "site-packages"),
+                       os.path.join(self.prefix, "lib", "python"),
+                       os.path.join(self.prefix, "lib", "x86_win32")):
                 if os.path.isdir(py):
                     paths.append(py)
             env["PYTHONPATH"] = os.pathsep.join(filter(None, paths + [env.get("PYTHONPATH")]))
@@ -317,9 +511,9 @@ class Impls:
 
     def cmd(self, impl, mode):
         if impl == "rustorb":
-            return [os.path.join(ROOT, "target", "release", "rustorb-bench"), mode]
+            return [os.path.join(ROOT, "target", "release", "rustorb-bench" + EXE), mode]
         if impl in ("rustorbcpp", "omniorbcpp"):
-            return [os.path.join(self.dir(impl), "bench"), mode]
+            return [os.path.join(self.dir(impl), "bench" + EXE), mode]
         if impl in ("rustorbpy", "omniorbpy"):
             return [sys.executable, os.path.join(HERE, "python", "bench.py"), mode,
                     "--orb", "omniorb" if impl == "omniorbpy" else "rustorb"]
@@ -330,9 +524,9 @@ class Impls:
                     "-Djava.library.path=" + os.path.join(ROOT, "target", "release"),
                     "-cp", os.path.join(self.dir(impl), "classes"), "BenchMain", mode]
         if impl == "rustorbcs":
-            return [os.path.join(self.dir(impl), "out", "bench"), mode]
+            return [os.path.join(self.dir(impl), "out", "bench" + EXE), mode]
         if impl == "rustorbc":
-            return [os.path.join(self.dir(impl), "bench"), mode]
+            return [os.path.join(self.dir(impl), "bench" + EXE), mode]
         if impl == "rustorbrb":
             return ["ruby", os.path.join(HERE, "ruby", "bench.rb"), mode]
         raise AssertionError(impl)
@@ -343,6 +537,8 @@ class Impls:
 
 def proc_cpu(pid):
     """CPU seconds (user + system) of a running process, from /proc."""
+    if WINDOWS:
+        return win_cpu(pid)
     try:
         with open("/proc/%d/stat" % pid) as f:
             fields = f.read().rsplit(")", 1)[1].split()
@@ -404,6 +600,10 @@ def stats_since(after, before):
 
 
 def proc_mem(pid, key):
+    if WINDOWS:
+        # The working set and its peak stand for VmRSS and VmHWM.
+        m = win_mem(pid)
+        return None if m is None else m[0 if key == "VmRSS" else 1]
     try:
         with open("/proc/%d/status" % pid) as f:
             for line in f:
@@ -453,11 +653,11 @@ class Server:
         if self.stats_file and os.path.exists(self.stats_file):
             os.unlink(self.stats_file)
         if self.proc.poll() is None:
-            os.killpg(self.proc.pid, signal.SIGTERM)
+            kill_tree(self.proc, None if WINDOWS else signal.SIGTERM)
             try:
                 self.proc.wait(10)
             except subprocess.TimeoutExpired:
-                os.killpg(self.proc.pid, signal.SIGKILL)
+                kill_tree(self.proc)
                 self.proc.wait()
         self.err.close()
 
@@ -477,10 +677,19 @@ def run_client(cmd, env, logfile, timeout):
     log("$ " + " ".join(cmd))
     with tempfile.TemporaryFile("w+") as out, open(logfile, "a") as err:
         p = subprocess.Popen(cmd, stdout=out, stderr=err, env=env, start_new_session=True)
-        timer = threading.Timer(timeout, lambda: os.killpg(p.pid, signal.SIGKILL))
+        timer = threading.Timer(timeout, lambda: kill_tree(p))
         timer.start()
         try:
-            if hasattr(os, "wait4"):
+            if WINDOWS:
+                # The process handle stays open after the wait: its CPU
+                # time and peak working set. No cheap per-process count of
+                # context switches.
+                p.wait()
+                cpu = win_cpu(handle=p._handle)
+                m = win_mem(handle=p._handle)
+                rss = m[1] if m else None
+                csw = None
+            elif hasattr(os, "wait4"):
                 _, status, ru = os.wait4(p.pid, 0)
                 p.returncode = os.waitstatus_to_exitcode(status)
                 cpu = ru.ru_utime + ru.ru_stime
@@ -575,14 +784,14 @@ def pair(impls, client, server, transport, args, logdir, rep, base):
                 # connection. FIRST_RUNS of them; their median.
                 firsts, walls = [], []
                 for _ in range(FIRST_RUNS):
-                    t0 = time.monotonic()
+                    t0 = time.perf_counter()
                     c = run_client(
                         impls.cmd(client, "client") + ["--ior", srv.ior, "--cases", "first"] +
                         ORB_ARGS, impls.env_of(client),
                         os.path.join(logdir, "client-%s.log" % tag), args.timeout)
                     if not c.ok or not c.lines:
                         break
-                    walls.append((time.monotonic() - t0) * 1e3)
+                    walls.append((time.perf_counter() - t0) * 1e3)
                     firsts.append(c.lines[0]["p50_us"])
                 row["ok"] = len(firsts) == FIRST_RUNS
                 if firsts:
@@ -751,7 +960,24 @@ def machine():
             memory = int(capture(["sysctl", "-n", "hw.memsize"]))
         except (TypeError, ValueError):
             pass
-    commit = capture(["git", "-C", ROOT, "rev-parse", "--short", "HEAD"])
+    elif WINDOWS:
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
+                                r"HARDWARE\DESCRIPTION\System\CentralProcessor\0") as k:
+                cpu = winreg.QueryValueEx(k, "ProcessorNameString")[0].strip()
+        except OSError:
+            pass
+
+        class MemStatus(ctypes.Structure):
+            _fields_ = [("dwLength", wintypes.DWORD), ("dwMemoryLoad", wintypes.DWORD)] + \
+                [(n, ctypes.c_uint64) for n in ("total", "avail", "pagetotal", "pageavail",
+                                                "virttotal", "virtavail", "extavail")]
+        ms = MemStatus()
+        ms.dwLength = ctypes.sizeof(MemStatus)
+        if _k32.GlobalMemoryStatusEx(ctypes.byref(ms)):
+            memory = ms.total
+    commit =capture(["git", "-C", ROOT, "rev-parse", "--short", "HEAD"])
     dirty = bool(capture(["git", "-C", ROOT, "status", "--porcelain", "--untracked-files=no"]))
     return {"hostname": socket.gethostname(), "os": platform.platform(), "cpu": cpu,
             "logical_cpus": os.cpu_count(), "memory_bytes": memory,
@@ -781,6 +1007,10 @@ def markdown(result):
                                  m["commit"], p["seconds"], p["warmup"], p["repeat"]), ""]
     if result["skipped"]:
         L += ["Skipped: " + "; ".join("%s (%s)" % kv for kv in result["skipped"].items()), ""]
+    if m["os"].startswith("Windows"):
+        L += ["Windows: CPU time from GetProcessTimes, memory is the working set (and its "
+              "peak). Context switches per call are not recorded (no cheap per-process "
+              "counter).", ""]
 
     def cell(r, key, digits=None):
         if r is None:
@@ -957,7 +1187,7 @@ def main():
     }
     with open(os.path.join(out, "result.json"), "w") as f:
         json.dump(result, f, indent=1)
-    with open(os.path.join(out, "result.md"), "w") as f:
+    with open(os.path.join(out, "result.md"), "w", encoding="utf-8") as f:
         f.write(markdown(result))
     failed = [r for r in rows if not r.get("ok")]
     log("results: %s (%d runs, %d failed)" % (out, len(rows), len(failed)))

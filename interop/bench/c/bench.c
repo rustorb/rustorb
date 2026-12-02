@@ -8,11 +8,66 @@
 
 #define _POSIX_C_SOURCE 200809L
 
-#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+
+#ifdef _WIN32
+/* The few pthread and POSIX time calls this program uses, on Win32 (MSVC
+   has no pthread.h): SRW locks, CreateThread, Sleep and the performance
+   counter. */
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+typedef SRWLOCK pthread_mutex_t;
+#define PTHREAD_MUTEX_INITIALIZER SRWLOCK_INIT
+#define pthread_mutex_init(m, a) InitializeSRWLock(m)
+#define pthread_mutex_lock(m) AcquireSRWLockExclusive(m)
+#define pthread_mutex_unlock(m) ReleaseSRWLockExclusive(m)
+typedef HANDLE pthread_t;
+typedef struct ThreadStart {
+  void* (*fn)(void*);
+  void* arg;
+} ThreadStart;
+static DWORD WINAPI thread_start(LPVOID p) {
+  ThreadStart s = *(ThreadStart*)p;
+  free(p);
+  s.fn(s.arg);
+  return 0;
+}
+static int pthread_create(pthread_t* t, void* attr, void* (*fn)(void*), void* arg) {
+  ThreadStart* s = malloc(sizeof *s);
+  (void)attr;
+  s->fn = fn;
+  s->arg = arg;
+  *t = CreateThread(NULL, 0, thread_start, s, 0, NULL);
+  return *t ? 0 : 1;
+}
+static int pthread_join(pthread_t t, void** ret) {
+  (void)ret;
+  WaitForSingleObject(t, INFINITE);
+  CloseHandle(t);
+  return 0;
+}
+static int nanosleep(const struct timespec* ts, struct timespec* rem) {
+  (void)rem;
+  Sleep((DWORD)(ts->tv_sec * 1000 + ts->tv_nsec / 1000000));
+  return 0;
+}
+#define CLOCK_MONOTONIC 1
+static int clock_gettime(int clock, struct timespec* ts) {
+  static LARGE_INTEGER freq;
+  LARGE_INTEGER c;
+  (void)clock;
+  if (!freq.QuadPart) QueryPerformanceFrequency(&freq);
+  QueryPerformanceCounter(&c);
+  ts->tv_sec = (time_t)(c.QuadPart / freq.QuadPart);
+  ts->tv_nsec = (long)((c.QuadPart % freq.QuadPart) * 1000000000 / freq.QuadPart);
+  return 0;
+}
+#else
+#include <pthread.h>
+#endif
 
 #include "Bench.h"
 
