@@ -552,9 +552,9 @@ impl Inbound {
 
     /// Takes the reading for the calling thread, from an idle task or from
     /// the thread's own busy turn. Only where a thread can wait for the
-    /// socket (`poll`).
+    /// socket (`poll`, `WSAPoll`).
     pub(crate) fn claim(&self) -> bool {
-        if !cfg!(unix) {
+        if !cfg!(any(unix, windows)) {
             return false;
         }
         let mut holder = self.holder.lock().unwrap();
@@ -680,10 +680,10 @@ impl Inbound {
     /// the connection is busy off the poller ([`busy`](Self::busy) with
     /// `off`) as if the thread had read the request itself. Returns
     /// whether it did; the caller then hands the connection to its
-    /// [`Lag`]. Only where a thread can read (Unix), and only by the task
-    /// while it reads.
+    /// [`Lag`]. Only where a thread can read (Unix, Windows), and only by
+    /// the task while it reads.
     pub(crate) fn pause(&self) -> bool {
-        if !cfg!(unix) {
+        if !cfg!(any(unix, windows)) {
             return false;
         }
         let mut holder = self.holder.lock().unwrap();
@@ -821,7 +821,50 @@ fn wait_readable(stream: &ReadHalf, until: Option<Instant>) -> bool {
     }
 }
 
-#[cfg(not(unix))]
+/// Waits until `stream` has something to read, or `until`, with
+/// `WSAPoll`. Returns whether it may have.
+///
+/// Shutting the reading down here does not end a `WSAPoll` (on Unix it
+/// ends `poll`): the wait runs in slices of [`WAIT_SLICE`], and after each
+/// one a shut down stream counts as readable, so that the read finds the
+/// end.
+#[cfg(windows)]
+fn wait_readable(stream: &ReadHalf, until: Option<Instant>) -> bool {
+    use windows_sys::Win32::Networking::WinSock::{POLLRDNORM, SOCKET_ERROR, WSAPOLLFD, WSAPoll};
+    loop {
+        let slice = match until {
+            None => WAIT_SLICE,
+            Some(at) => {
+                let left = at.saturating_duration_since(Instant::now());
+                if left.is_zero() {
+                    return false;
+                }
+                left.min(WAIT_SLICE)
+            }
+        };
+        // Rounded up, so that the wait does not end early.
+        let timeout = i32::try_from(slice.as_micros().div_ceil(1000)).unwrap_or(i32::MAX);
+        let mut fd = WSAPOLLFD {
+            fd: stream.raw_socket() as usize,
+            events: POLLRDNORM,
+            revents: 0,
+        };
+        stats::count(Counter::thread_polls);
+        // SAFETY: one valid WSAPOLLFD.
+        let n = unsafe { WSAPoll(&mut fd, 1, timeout) };
+        if n > 0 || n == SOCKET_ERROR || stream.is_shut_down() {
+            // Ready, closed, failed or shut down: let the read find out.
+            return true;
+        }
+    }
+}
+
+/// How long a thread waits for a socket at a time on Windows before it
+/// looks whether the reading was shut down ([`wait_readable`]).
+#[cfg(windows)]
+const WAIT_SLICE: Duration = Duration::from_millis(50);
+
+#[cfg(not(any(unix, windows)))]
 fn wait_readable(_: &ReadHalf, _: Option<Instant>) -> bool {
     // A thread never claims the reading here.
     false
