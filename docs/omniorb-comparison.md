@@ -635,6 +635,8 @@ oneway（毎秒の回数、全部届くまで）
 
 [#227](https://github.com/rustorb/rustorb/issues/227)。速度の改善（#203）の後の main（36d91d5）を、Windows の実機で回した。omniORB・omniORBpy 4.3.4 も同じマシンで配布物から MSVC でビルドして比べた。Windows の I/O は tokio・mio の IOCP（AFD）で、epoll・kqueue とは経路がちがう。[perf-plan.md](perf-plan.md) の段 2 の「呼び出し元のスレッドが自分で読む経路」は Windows には入れていないので、rustorb の数字は Windows の今の経路のもの。
 
+この後、#229（PR #230）で最初の呼び出しが 1.7 → 0.6 ms に、#231（PR #232）で Windows でも呼び出し元のスレッドが自分で読むようになり、rustorb どうしの ping が 33.3 → 22.4 µs、CPU / ping が 23.4・23.9 → 13.0・13.7 µs、4 スレッドが 9.2 万 → 12.6 万回/s になった（同じマシン、[read-ownership.md](read-ownership.md#windows231)）。下の表は 36d91d5 の値のまま。
+
 ### まとめ（Windows）
 
 - **小さな呼び出しの往復**：ping p50 は omniORB C++ どうし 20.6 µs、rustorb どうし 33.0 µs（1.6 倍）。Mac（1.6 倍）・クラウド（1.4 倍）と同じ比。rustorb と omniORB を組むと 30〜35 µs で、rustorb の側があると omniORB どうしより 10 µs 以上延びる

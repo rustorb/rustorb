@@ -21,7 +21,7 @@ omniORB はバイナリとしてだけ使い、ソースは読まない（[clean
 
 rustorb が速いところ（起動、最初の呼び出し、起動時のメモリ、大きなデータの echo）は落とさない。各段の PR で前後を測る。
 
-Windows の列は、段 2〜9 の後の main（36d91d5）を Windows の実機（AMD Ryzen 7 260、Windows 11）で測った値（#227、[omniorb-comparison.md](omniorb-comparison.md#windows-での結果amd-ryzen-7-26036d91d5)）。括弧の中は同じマシンの omniORB 4.3.4（C++ どうし）。目標は Mac の値なので、そのまま比べるものではない。段 2 の経路は Windows には入れていない。omniORB との比は小さな呼び出しで 1.6 倍、CPU で 2 倍前後とほかのマシンと同じ。oneway と大きなデータは omniORB も Windows で遅く（大きなデータは rustorb の方が速い）、Windows で rustorb だけが悪いのは最初の呼び出し（1.7 ms、omniORB 0.6 ms）
+Windows の列は、段 2〜9 の後の main（36d91d5）を Windows の実機（AMD Ryzen 7 260、Windows 11）で測った値（#227、[omniorb-comparison.md](omniorb-comparison.md#windows-での結果amd-ryzen-7-26036d91d5)）。括弧の中は同じマシンの omniORB 4.3.4（C++ どうし）。#231（PR #232）の後は、ping 22.4 µs、CPU / ping 13.0・13.7 µs、4 スレッド 12.6 万回/s（[read-ownership.md](read-ownership.md#windows231)）。目標は Mac の値なので、そのまま比べるものではない。段 2 の経路は Windows には入れていない。omniORB との比は小さな呼び出しで 1.6 倍、CPU で 2 倍前後とほかのマシンと同じ。oneway と大きなデータは omniORB も Windows で遅く（大きなデータは rustorb の方が速い）、Windows で rustorb だけが悪いのは最初の呼び出し（1.7 ms、omniORB 0.6 ms）
 
 ## 結果（#213）
 
