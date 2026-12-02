@@ -9,6 +9,12 @@ break the API).
 
 ### Changed
 
+- Windows: the calling thread reads its reply, and a server thread the
+  next request on its connection, as on Unix (#66, #67, #205–#207): they
+  wait for the socket with `WSAPoll`. A ping on one machine went from 33 to
+  22 µs, its CPU from 23 to 13 µs on each side, and four threads on one
+  reference from 92,000 to 126,000 calls/s (docs/read-ownership.md,
+  "Windows") (#231).
 - Windows: ORB_init starts Winsock (about 1 ms on the test machine), which
   the first connection started before. The first call to a server on the
   same machine went from 1.7 to 0.6 ms (omniORB's is 0.6 ms); ORB_init takes

@@ -6,6 +6,8 @@
 //! On Unix the halves of a split stream register with the runtime's poller
 //! separately, so that the reading can be taken off the poller while a
 //! thread reads the socket itself (docs/read-ownership.md, "epoll から外す").
+//! On Windows they are tokio's own: a thread reads the socket while it stays
+//! registered (docs/read-ownership.md, "Windows").
 
 use std::io::{self, IoSlice};
 use std::net::SocketAddr;
@@ -391,77 +393,156 @@ mod unix_halves {
     }
 }
 
-/// The halves elsewhere: tokio's own. A thread never reads the socket
-/// there, so the reading never leaves the poller.
+/// The halves elsewhere: tokio's own. On Windows a thread reads the socket
+/// while it stays registered with the runtime. mio asks AFD for the next
+/// readiness only after a read of its own found nothing (`WouldBlock`), and
+/// the thread reads past mio: so while a thread reads, the reader task does
+/// not look at the readiness and nothing clears it, which leaves mio's
+/// request spent, and data arriving wakes only the thread (no I/O thread
+/// wake-up: docs/read-ownership.md, "Windows"). When the task gets the
+/// reading back, the readiness left set makes it read through mio, which
+/// asks AFD again.
 #[cfg(not(unix))]
 mod tokio_halves {
     use std::io::{self, IoSlice};
     use std::mem::MaybeUninit;
     use std::net::SocketAddr;
-    use std::task::{Context, Poll};
+    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::task::{Context, Poll, Waker};
 
     use socket2::SockRef;
     use tokio::io::Interest;
     use tokio::net::tcp;
 
     use super::Stream;
+    use crate::stats::{self, Counter};
 
     pub(super) fn split(stream: Stream) -> io::Result<(ReadHalf, WriteHalf)> {
         match stream {
             Stream::Tcp(s) => {
                 let (r, w) = s.into_split();
-                Ok((ReadHalf(r), WriteHalf(w)))
+                let read = ReadHalf {
+                    io: r,
+                    watch: Mutex::new(Watch {
+                        watched: true,
+                        waker: None,
+                    }),
+                    shut: AtomicBool::new(false),
+                };
+                Ok((read, WriteHalf(w)))
             }
         }
     }
 
+    /// Whether the reader task looks at the readiness.
+    #[derive(Debug)]
+    struct Watch {
+        /// `false` while a thread reads.
+        watched: bool,
+        /// The reader task's waker, from its last wait.
+        waker: Option<Waker>,
+    }
+
     /// The read half of a [`Stream`].
     #[derive(Debug)]
-    pub(crate) struct ReadHalf(tcp::OwnedReadHalf);
+    pub(crate) struct ReadHalf {
+        io: tcp::OwnedReadHalf,
+        watch: Mutex<Watch>,
+        /// The reading was shut down ([`shutdown_read`](Self::shutdown_read)).
+        shut: AtomicBool,
+    }
 
     impl ReadHalf {
         /// The address of the peer.
         pub(crate) fn peer_addr(&self) -> Option<SocketAddr> {
-            self.0.peer_addr().ok()
+            self.io.peer_addr().ok()
         }
 
         /// Does nothing here (see the Unix one).
         pub(crate) fn set_recv_low_water(&self, _: usize) {}
 
+        /// The socket, for a thread that waits for it.
+        #[cfg(windows)]
+        pub(crate) fn raw_socket(&self) -> std::os::windows::io::RawSocket {
+            use std::os::windows::io::AsRawSocket;
+            self.io.as_ref().as_raw_socket()
+        }
+
         /// Reads straight from the socket, bypassing the runtime's
-        /// readiness.
+        /// readiness (and mio's request for it).
         pub(crate) fn recv(&self, buf: &mut [MaybeUninit<u8>]) -> io::Result<usize> {
-            SockRef::from(self.0.as_ref()).recv(buf)
+            SockRef::from(self.io.as_ref()).recv(buf)
         }
 
         /// Reads through the runtime's readiness, so that a `WouldBlock`
-        /// clears it.
+        /// clears it (and has mio ask for the next).
         pub(crate) fn try_recv(&self, buf: &mut [MaybeUninit<u8>]) -> io::Result<usize> {
-            let s = self.0.as_ref();
+            let s = self.io.as_ref();
             s.try_io(Interest::READABLE, || SockRef::from(s).recv(buf))
         }
 
-        /// Forgets the readiness the runtime has seen.
+        /// Forgets the readiness the runtime has seen, unless a thread
+        /// reads: then it is left set, so that mio asks for no more.
         pub(crate) fn clear_readable(&self) {
-            let _ = self.0.as_ref().try_io(Interest::READABLE, || {
+            if !self.watch.lock().unwrap().watched {
+                return;
+            }
+            let _ = self.io.as_ref().try_io(Interest::READABLE, || {
                 Err::<(), _>(io::ErrorKind::WouldBlock.into())
             });
         }
 
-        /// Whether the socket may be read, for the reader task.
+        /// Whether the socket may be read, for the reader task. While a
+        /// thread reads, it stays pending until [`watch`](Self::watch).
         pub(crate) fn poll_readable(&self, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-            self.0.as_ref().poll_read_ready(cx)
+            let mut watch = self.watch.lock().unwrap();
+            match &mut watch.waker {
+                Some(w) => w.clone_from(cx.waker()),
+                None => watch.waker = Some(cx.waker().clone()),
+            }
+            if !watch.watched {
+                return Poll::Pending;
+            }
+            self.io.as_ref().poll_read_ready(cx)
         }
 
-        /// Nothing to do: a thread never reads here.
-        pub(crate) fn unwatch(&self) {}
+        /// A thread reads: the task leaves the readiness alone.
+        pub(crate) fn unwatch(&self) {
+            let mut watch = self.watch.lock().unwrap();
+            if watch.watched {
+                watch.watched = false;
+                stats::count(Counter::unwatches);
+            }
+        }
 
-        /// Nothing to do: the reading never leaves the poller here.
-        pub(crate) fn watch(&self) {}
+        /// The task reads again: wakes it if the socket is readable (or the
+        /// readiness was left set), else leaves its waker with the runtime.
+        pub(crate) fn watch(&self) {
+            let mut watch = self.watch.lock().unwrap();
+            if watch.watched {
+                return;
+            }
+            watch.watched = true;
+            stats::count(Counter::watches);
+            if let Some(waker) = &watch.waker {
+                let mut cx = Context::from_waker(waker);
+                if self.io.as_ref().poll_read_ready(&mut cx).is_ready() {
+                    waker.wake_by_ref();
+                }
+            }
+        }
 
-        /// Shuts the read direction down.
+        /// Shuts the read direction down. A thread waiting for the socket
+        /// sees it after its wait's slice (wire.rs, `wait_readable`).
         pub(crate) fn shutdown_read(&self) {
-            let _ = SockRef::from(self.0.as_ref()).shutdown(std::net::Shutdown::Read);
+            self.shut.store(true, Ordering::Release);
+            let _ = SockRef::from(self.io.as_ref()).shutdown(std::net::Shutdown::Read);
+        }
+
+        /// Whether the reading was shut down.
+        pub(crate) fn is_shut_down(&self) -> bool {
+            self.shut.load(Ordering::Acquire)
         }
     }
 
