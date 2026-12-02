@@ -851,6 +851,7 @@ impl Orb {
         runtime: Option<Runtime>,
         handle: Handle,
     ) -> (Orb, Result<(), SystemException>) {
+        start_winsock();
         if let Some(level) = options.trace_level {
             crate::trace::set_trace_level(level);
         }
@@ -1836,6 +1837,28 @@ fn ignore_sigpipe() {
 
 #[cfg(not(unix))]
 fn ignore_sigpipe() {}
+
+/// Starts Winsock, once. The first socket of a Windows process starts it
+/// (`WSAStartup`, loading its providers): about 1 ms, which otherwise falls
+/// on the first call, when the first connection is made. Starting it here
+/// moves that time into ORB_init (the process takes as long as before) and
+/// makes the first call as fast as the next connections. Started on a
+/// thread of its own instead, it slowed down the first call of the C++ and
+/// Python clients when the call came soon after ORB_init (#229). Binding a
+/// UDP socket to the loopback starts it, as mio does.
+#[cfg(windows)]
+fn start_winsock() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        drop(std::net::UdpSocket::bind((
+            std::net::Ipv4Addr::LOCALHOST,
+            0,
+        )));
+    });
+}
+
+#[cfg(not(windows))]
+fn start_winsock() {}
 
 pub(crate) fn run_reply_job(job: Job) {
     if Handle::try_current().is_err() {
