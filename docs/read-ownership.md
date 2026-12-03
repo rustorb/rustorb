@@ -51,7 +51,7 @@ ORB_CTRL_MODEL の POA の要求をプールのスレッドで処理し終えた
 4. 読んだのが Request なら `busy` にしてから処理する。POA を探し（アダプターアクティベーターもこのスレッドで呼んでよい）、POA マネージャーがすぐに通す（active）なら、このスレッドでそのままアップコールする。holding で後回しになった要求は、マネージャーが通したときに今までどおりプールに積む。ORB_CTRL_MODEL 以外の POA の要求は、今までどおりその方針のスレッドに渡す
 5. LocateRequest と CancelRequest もこのスレッドで処理する。CancelRequest はフラグメントの組み立てと返事の取り消しの両方に効く（`ServerConn::cancel_request`）
 6. CloseConnection、MessageError、読み込みの失敗や接続断は、スレッドでは処理せず `ReadSide` に置いてタスクに返す。接続を閉じる手順（`serve` の後始末、`MessageError` の送信）はタスクの側にしかない
-7. 1〜6 を `FOLLOW_LIMIT`（64）回まで繰り返す。上限に来たら持ち主を返し、次の要求はタスク経由でプールに入る
+7. 1〜6 を `follow_limit` 回まで繰り返す。上限に来たら持ち主を返し、次の要求はタスク経由でプールに入る。上限は #66 では 64 回だったが、今の既定は上限なし（下の「[follow の上限をなくす](#follow-の上限をなくす226)」）
 
 スレッドが follow している間も、ほかのスレッドは同じ接続の要求を処理できる。#206 からは、スレッドが要求を処理している間に届いた要求は、そのスレッドが戻って読むか、処理が長引けば（follow の待ち時間を過ぎれば）タスクが読んでプールに積む（[処理の間も読みを持ち続ける](#処理の間も読みを持ち続ける206)）。
 
@@ -118,14 +118,35 @@ get:1048576 の差は、続けて 2 回ずつ回し直すと −3.6% と +0.6% �
 
 ## 設定
 
-follow の待ち時間と連続の上限は `OrbOptions` で変えられる（#86）。既定は 1 ms と 64 回で、#66 のときの定数と同じ。
+follow の待ち時間と連続の上限は `OrbOptions` で変えられる（#86）。既定は 1 ms と上限なし（#66 のときは 1 ms と 64 回）。
 
 | `OrbOptions` | 引数 | 既定 | 意味 |
 | --- | --- | --- | --- |
 | `follow_linger` | `-ORBfollowLinger US`（マイクロ秒） | 1 ms | 処理を終えたスレッドが次の要求を待つ時間。0 で follow しない。#206 からは、スレッドが要求を処理している間、同じ接続の後ろの要求をタスクに読ませずに待たせる長さでもある（長引けば待ち時間の 2 倍までにタスクが読む） |
-| `follow_limit` | `-ORBfollowLimit N` | 64 | 1 本のスレッドが続けて読む要求の数。0 で follow しない |
+| `follow_limit` | `-ORBfollowLimit N` | 上限なし（`usize::MAX`） | 1 本のスレッドが続けて読む要求の数。0 で follow しない |
 
 待ち時間を長くすると、間隔の空いた呼び出しでもスレッドの上で読めるが、そのスレッドはその間ほかの仕事をしない。接続が多くプールの上限が小さいときは、短くするか 0 にする。`tests/stress.rs` の `back_to_back_calls_hand_the_reading_over` と `back_to_back_calls_without_follow` は、follow のあり・なしで同じ呼び出しを繰り返す（サンドボックスのデバッグビルドで毎秒約 1.0 万回と 0.8 万回）。
+
+## follow の上限をなくす（#226）
+
+Linux の実機（i7-8700K、#226）で、rustorb のサーバーへの ping の p99 は 67 µs で、omniORB C++ のサーバー（29 µs）の 2 倍以上あった。p50（22 µs）は p90 まで変わらず、上の 1〜2% だけが 45 µs ほど遅い。`--stats` では、サーバーの `follow_stops_limit` が 1 回に 0.0154（65 回に 1 回）で、`task_wakeups`・`watches`・`unwatches`・`pool_wakes` も同じ 0.0154 だった。64 回続けて読んだスレッドが読みをタスクに返すと、次の要求はポーラーで I/O タスクが起き、プールのスレッドを起こして渡す。その 1 回が、起床 2 回分遅くなっていた。
+
+上限は、1 本のスレッドが一つの接続にとどまりすぎないためのもの。ただ、follow は毎回「プールに待っている仕事がないこと」を確かめてから読む（上の 1）ので、ほかの接続の要求はこの上限がなくても待たされない。そこで既定を上限なしにした。`-ORBfollowLimit N` で今までどおり決められる。
+
+結果（i7-8700K、`run-bench.py --impls rustorb,omniorbcpp --pairs rustorb:rustorb,omniorbcpp:rustorb --transports tcp,unix --repeat 5` を main とこの変更で続けて回した。5 回の中央値）：
+
+| ケース | main | 上限なし | |
+| --- | ---: | ---: | --- |
+| ping p99（rustorb → rustorb、TCP） | 67.5 µs | 36.5 µs | −46% |
+| ping p99（omniORB C++ → rustorb、TCP） | 64.3 µs | 32.2 µs | −50% |
+| any p99（rustorb → rustorb、TCP） | 76.6 µs | 47.3 µs | −38% |
+| ping p99（rustorb → rustorb、unix） | 27.8 µs | 21.3 µs | −24% |
+| ping p50（rustorb → rustorb、TCP） | 22.2 µs | 22.6 µs | |
+| 4 スレッド（rustorb → rustorb、TCP） | 12.0 万回/s | 12.1 万回/s | |
+| 4 プロセス（rustorb → rustorb、TCP） | 11.6 万回/s | 11.9 万回/s | +2% |
+| oneway（omniORB C++ → rustorb、unix） | 53.2 万回/s | 68.9 万回/s | +30% |
+
+p50 と、4 スレッド・4 プロセス・大きなデータの値は、ぶれの範囲で変わらなかった。
 
 ## しないこと（#86 で決めた）
 

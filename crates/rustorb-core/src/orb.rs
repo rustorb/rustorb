@@ -93,7 +93,9 @@ pub struct OrbOptions {
     pub follow_linger: Duration,
     /// How many requests of one connection an upcall thread reads in a
     /// row before it lets the I/O task read again (`-ORBfollowLimit N`).
-    /// Zero turns this off.
+    /// Zero turns this off. No limit by default (`usize::MAX`): the thread
+    /// stops anyway when the pool has other work queued, and each stop
+    /// costs the next request a hand-over through the I/O task.
     pub follow_limit: usize,
     /// Requests of one connection that may wait or run at once. Beyond
     /// that the connection is not read until one completes.
@@ -300,7 +302,7 @@ impl Default for OrbOptions {
             max_server_threads: 100,
             server_thread_idle_timeout: Duration::from_secs(60),
             follow_linger: Duration::from_millis(1),
-            follow_limit: 64,
+            follow_limit: usize::MAX,
             max_requests_per_connection: 256,
             client_idle_timeout: Some(Duration::from_secs(120)),
             server_idle_timeout: Some(Duration::from_secs(180)),
