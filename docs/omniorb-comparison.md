@@ -852,7 +852,7 @@ oneway（毎秒の回数、全部届くまで）
 - **oneway** は rustorb どうし 18.3 万回/s、omniORB C++ どうし 34.1 万回/s（omniORB C++ どうしは実行により 24〜34 万回）。上限は rustorb の**クライアント**で決まる：rustorb のクライアントは rustorbpy 以外のどのサーバーにも 17〜18 万回、omniORB C++ のクライアントから rustorb のサーバーへは 25.7 万回。1 回の CPU はクライアント 5.5 µs と 2.0 µs、サーバー 4.7 µs と 4.9 µs で、サーバーは omniORB と同じ
 - **一つの参照を 4 スレッドから**：rustorb どうし 11.8 万回、omniORB C++ どうし 16.2 万回（1.4 倍）。小さな呼び出しの比と同じ
 - **大きなデータ**はほぼ並ぶ。1 MiB の echo は rustorb どうし 5.4 GB/s、omniORB C++ どうし 3.0 GB/s、omniORBpy どうし 6.4 GB/s。`get` は 5.2 GB/s と 5.5 GB/s で、rustorb のクライアントのコンテキストスイッチは 1 回 8.7 回（omniORB 16 回）。Mac の `get` の差（11〜12 回と 1.7 回）は Linux にはない
-- **giop:unix** は TCP より速い（rustorb 14.5 µs と 22.8 µs、omniORB C++ 6.7 µs と 16.4 µs）。クラウドで TCP より遅かったのは仮想マシンの事情。ただし rustorb のクライアントは giop:unix では ping 1 回に 2.0 回のコンテキストスイッチ（TCP では 1.0 回）で、呼び出し元のスレッドが自分で読む経路が Unix ソケットでは働いていない
+- **giop:unix** は TCP より速い（rustorb 14.5 µs と 22.8 µs、omniORB C++ 6.7 µs と 16.4 µs）。クラウドで TCP より遅かったのは仮想マシンの事情。ただし rustorb は giop:unix では ping 1 回に 2.0 回のコンテキストスイッチ（TCP では 1.0 回）だった。返事は呼び出し元のスレッドが読んでいて、余分な 1 回は書き込みの登録で I/O スレッドが起きる分。PR #234 で直した（ping 17.2 → 12.8 µs、CPU 13.2・12.7 → 7.7・7.9 µs、[read-ownership.md](read-ownership.md#unix-ソケットの書き込みの登録234)）
 - **ping の p99** は rustorb 67 µs、omniORB C++ 31 µs（2.2 倍）。p50 の比（1.4 倍）より大きい。Mac は 27.4 µs と 18.5 µs（1.5 倍）
 - **rustorb が速いところ**：プロセスの起動から終わり（rustorb 1.7 ms、omniORB C++ 4.2 ms）、起動時のメモリ（5.0 MiB と 8.5 MiB）。最初の呼び出しは 317 µs と 328 µs で同じくらい
 - **言語ごと**：C++・Java・C#・C は小さな呼び出しで Rust とほぼ同じ（23〜26 µs）。大きなデータは rustorb C++ のサーバーが遅い（1 MiB の echo 1.25 GB/s、サーバーの CPU 1,589 µs で Rust の 5 倍）。Ruby は大きな octet 列が遅い（82 MB/s、[c-ruby-octets.md](c-ruby-octets.md)）
@@ -1009,7 +1009,7 @@ oneway（毎秒の回数、全部届くまで）
 | omniORBpy | 19.5 ／ 9.6 | 34.9 ／ 23.6 | 32.6 ／ 21.0 | 6,332 ／ 10,510 | 16.8 万 ／ 16.6 万 | 8.2 万 ／ 8.5 万 |
 
 - どの実装も giop:unix の方が速い。クラウドで rustorb の giop:unix が TCP より遅かった（55.6 µs と 41.7 µs）のは、この実機では起きない
-- giop:unix の ping は rustorb 14.5 µs、omniORB C++ 6.7 µs（2.2 倍）で、TCP（1.4 倍）より差が大きい。rustorb のクライアントは giop:unix では ping 1 回に 2.0 回のコンテキストスイッチ（omniORB 1.1 回、rustorb の TCP 1.0 回）、CPU はクライアント 11.7 µs・サーバー 11.9 µs（omniORB C++ 5.1 µs・5.1 µs）。呼び出し元のスレッドが自分で読む経路（#205・#207）が Unix ソケットでは使われていない見立て
+- giop:unix の ping は rustorb 14.5 µs、omniORB C++ 6.7 µs（2.2 倍）で、TCP（1.4 倍）より差が大きい。rustorb のクライアントは giop:unix では ping 1 回に 2.0 回のコンテキストスイッチ（omniORB 1.1 回、rustorb の TCP 1.0 回）、CPU はクライアント 11.7 µs・サーバー 11.9 µs（omniORB C++ 5.1 µs・5.1 µs）。`--stats` で見ると、返事は呼び出し元のスレッドが読んでいて（`replies_read_here` 1.0）、余分な 1 回は I/O スレッド（`server.csw[rustorb-io]` 1.0、TCP では 0.015）。Linux は Unix ソケットを、相手が読むたびに書けると知らせるので、書き込みの登録が 1 メッセージごとに I/O スレッドを起こしていた。PR #234 で、Unix ソケットは書き込みが詰まった間だけ登録するようにした（[read-ownership.md](read-ownership.md#unix-ソケットの書き込みの登録234)）
 - omniORB C++ どうしの oneway は、この実行では TCP 23.6 万回（ほかの実行では 24.9 万回と 34.1 万回）と、実行ごとのばらつきが大きい。rustorb どうしは 17.6〜18.5 万回に収まる
 
 ### CPU とメモリ（Linux）
@@ -1066,7 +1066,7 @@ Linux で新しく見えたもの：
 
 | 候補 | 根拠 | 見込み |
 | --- | --- | --- |
-| giop:unix で呼び出し元のスレッドが自分で読む | rustorb のクライアントは giop:unix で ping 1 回に 2.0 回のコンテキストスイッチ（TCP 1.0 回）、omniORB C++ の 2.2 倍 | TCP と同じ経路を Unix ソケットにも使う。Linux と macOS の両方に効く |
+| giop:unix の余分な起床 | rustorb は giop:unix で ping 1 回に 2.0 回のコンテキストスイッチ（TCP 1.0 回）、omniORB C++ の 2.2 倍 | した（PR #234）：原因は書き込みの登録。Unix ソケットは書き込みが詰まった間だけ登録するようにして、ping 17.2 → 12.8 µs、CPU 4 割減、4 スレッド +11%。p99 は 33 → 59 µs に延びて TCP（64 µs）と同じくらいになった |
 | oneway のクライアントの送信の経路 | rustorb のクライアントの CPU が 1 回 5.5 µs（omniORB C++ 2.0 µs）で、Linux の実機では oneway の上限を決めている | クライアントの oneway の 1 回の経路を perf で見る |
 | ping の p99 | rustorb 67 µs、omniORB C++ 31 µs（p50 の比 1.4 倍に対して 2.2 倍）。giop:unix では 29 µs と 14 µs | 長くかかる呼び出しがどこで待っているかを調べる（スレッドの起床か、CPU の省電力の状態からの戻りか、未確認） |
 | rustorb C++ の大きなデータ | rustorb C++ のサーバーは 1 MiB の echo で CPU 1,589 µs（Rust 311 µs）。Windows でも C++ どうし 0.93 GB/s と Rust の半分 | C++ のバインディングでの octet 列の受け渡しのコピーを減らす |
