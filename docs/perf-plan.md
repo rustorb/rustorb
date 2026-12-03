@@ -210,6 +210,35 @@ cargo bench -p rustorb-core --bench throughput -- --baseline before 'orb/'
 - threads:4：クライアントの返事はほぼすべて I/O タスク経由（`replies_from_task` 1.00）
 - get:1048576：クライアントで I/O タスクが 1 回あたり 5.5 回起き、`recv` の 5.6 回が `EAGAIN`
 
+### Linux の実機でのプロファイル（#226 の後）
+
+#226 の測り直しの後、Linux の実機（i7-8700K、Ubuntu 26.04、main 911150d）で、TCP の ping と oneway の 1 回あたりを `perf stat`（ユーザーとカーネルのサイクル・命令）、`strace -c`、`perf record` で見た。omniORB は外から見られるもの（`perf stat` の合計、システムコール）だけを見て、中のシンボルは見ていない（[clean-room 方針](clean-room-policy.md)）。`perf stat` を付けると両方とも遅くなる（ping は rustorb 29 µs、omniORB C++ 22 µs）ので、比べるのは比だけ。
+
+ping 1 回あたり（rustorb どうし／omniORB C++ どうし）：
+
+| | クライアント | サーバー |
+| --- | ---: | ---: |
+| ユーザーのサイクル | 14.2 千／4.8 千 | 14.4 千／5.8 千 |
+| ユーザーの命令 | 10.6 千／2.9 千 | 11.0 千／3.4 千 |
+| カーネルのサイクル | 45.4 千／36.9 千 | 46.8 千／38.3 千 |
+| カーネルの命令 | 27.6 千／25.8 千 | 27.7 千／25.9 千 |
+| システムコール | `writev`・`poll`・`recvfrom`／`sendto`・`recvfrom` | `sendto`・`poll`・`recvfrom`／`sendto`・`recvfrom` |
+
+- omniORB は両側ともブロックする `recv` で待ち、`poll` を使わない（strace で見た）。rustorb は呼び出し元のスレッドが `poll` で待ってから読む
+- 同じマシンで素の C で書いた TCP の往復（60 バイト、`TCP_NODELAY`）は、ブロックする `recv` で 13.2 µs・CPU 7.3 µs／側、`poll` と `recv` で 14.6 µs・7.9 µs／側。omniORB C++（16.2 µs、9.2 µs）はこの下限に近く、rustorb（22.3 µs、13.2 µs）との差は、ユーザー空間で 1 回に約 9 千サイクル（約 2 µs／側）、カーネルで約 8 千サイクル（命令は 2 千しか多くない）
+- ユーザー空間は、クライアントのサンプルの 22%（カーネル 78%）。呼び出しごとの tokio の `block_on`（`RngSeedGenerator::next_seed` を含む）、接続の表（文字列のキーを SipHash）と要求 ID の表、oneshot とセマフォ、`malloc`／`free`、`memmove` に薄く広がり、1 つで 2% を超えるものはない
+- **ブロックする `recv` で待つ形を試した**（ソケットをブロックするモードにし、ほかの読み書きは `MSG_DONTWAIT`、時間切れは `SO_RCVTIMEO`）。TCP の ping は 22.4 µs のままで、CPU は 8% 増えた。giop:unix では、待っているスレッドの起床が 1 回に 2 回に増えた。素の C での 1.4 µs は rustorb では出なかったので、入れていない
+
+oneway 1 回あたり（`rustorb-bench client --cases oneway`、rustorb どうし 18.1 万回/s、omniORB C++ どうし 61.6 万回/s）：
+
+| | rustorb のクライアント | omniORB C++ のクライアント |
+| --- | ---: | ---: |
+| ユーザーのサイクル／命令 | 5.4 千／6.5 千 | 1.3 千／1.7 千 |
+| カーネルのサイクル／命令 | 18.8 千／16.9 千 | 3.5 千／2.2 千 |
+
+- どちらも oneway 1 回に送信のシステムコール 1 回（strace。strace を付けると両方とも毎秒 5 万回前後に落ちる）。それでも omniORB のクライアントはカーネルの命令が 8 分の 1 で、速く送るときはカーネルの中で送信がまとまっている見立て（TCP の autocorking。未確認）。rustorb はユーザー空間の 1 回のコストでその速さに届かず、毎回ループバックの送受信を最後まで通している
+- oneway のクライアントは、ユーザー空間の 1 回のコストを減らすと、カーネルのコストも一緒に減る見込み
+
 ### プロファイルの手順（クラウド）
 
 ```sh
