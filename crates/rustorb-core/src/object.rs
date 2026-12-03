@@ -1134,20 +1134,25 @@ fn invoke<A: WriteArgs + ?Sized>(
                     Err(done) => done,
                 }
             }
-            None => orb.block_on(attempt(
-                orb,
-                &ior,
-                &ep,
-                kind,
-                Exchange {
-                    deadline,
-                    disposition,
-                    own_thread: true,
-                    resend: info.is_none(),
-                    contexts: &contexts,
-                    reply_contexts: &mut reply_contexts,
-                },
-            ))?,
+            None => {
+                // Pinned where it is made: the future is large, and moving
+                // it into `block_on` showed up in the profile of a call.
+                let fut = std::pin::pin!(attempt(
+                    orb,
+                    &ior,
+                    &ep,
+                    kind,
+                    Exchange {
+                        deadline,
+                        disposition,
+                        own_thread: true,
+                        resend: info.is_none(),
+                        contexts: &contexts,
+                        reply_contexts: &mut reply_contexts,
+                    },
+                ));
+                orb.block_on(fut)?
+            }
         };
         attempt = without_reply(kind, attempt);
         if let (Some(pi), Some(info)) = (&pi, &info) {
