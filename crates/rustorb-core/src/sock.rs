@@ -144,11 +144,27 @@ mod unix_halves {
             Stream::Tcp(s) => Sock::Tcp(s.into_std()?),
             Stream::Unix(s) => Sock::Unix(s.into_std()?),
         });
-        // Writability only: data arriving does not wake the poller for
-        // this registration.
-        // SAFETY: `Shared` holds the socket open while it is registered.
-        let write = unsafe {
-            AsyncFd::register_with_interest(Shared(Arc::clone(&sock)), Interest::WRITABLE)?
+        let handle = tokio::runtime::Handle::current();
+        let reg = |sock: &Arc<Sock>| {
+            // SAFETY: `Shared` holds the socket open while it is
+            // registered. What the socket can take already shows as
+            // readiness at once.
+            unsafe { AsyncFd::register_with_interest(Shared(Arc::clone(sock)), Interest::WRITABLE) }
+        };
+        // A TCP socket stays registered for writability: data arriving
+        // does not wake the poller for it, and the kernel reports
+        // writability again only after a write found the buffer full. A
+        // Unix socket is registered only while a write waits: Linux reports
+        // it writable each time the peer reads what was written, which
+        // would wake the poller once per message.
+        let io = match &*sock {
+            Sock::Tcp(_) => WriteReg::Kept(reg(&sock)?),
+            Sock::Unix(_) => WriteReg::Lazy(Mutex::new(None)),
+        };
+        let write = WriteHalf {
+            io,
+            sock: Arc::clone(&sock),
+            handle: handle.clone(),
         };
         // The reading registers a descriptor of its own: the poller keys
         // registrations by descriptor, and taking the reading off must not
@@ -162,11 +178,11 @@ mod unix_halves {
             }),
             dup,
             sock,
-            handle: tokio::runtime::Handle::current(),
+            handle,
             peer,
         };
         read.register()?;
-        Ok((read, WriteHalf { io: write }))
+        Ok((read, write))
     }
 
     /// The reading's registration with the poller.
@@ -334,16 +350,44 @@ mod unix_halves {
         }
     }
 
+    /// The write half's registration for writability.
+    #[derive(Debug)]
+    enum WriteReg {
+        /// Registered for as long as the half lives (TCP).
+        Kept(AsyncFd<Shared>),
+        /// Registered from a write that blocked to the next one that did
+        /// not (a Unix socket).
+        Lazy(Mutex<Option<AsyncFd<Shared>>>),
+    }
+
     /// The write half of a [`Stream`]. Dropping it shuts the write
     /// direction down.
     #[derive(Debug)]
     pub(crate) struct WriteHalf {
-        io: AsyncFd<Shared>,
+        io: WriteReg,
+        sock: Arc<Sock>,
+        handle: tokio::runtime::Handle,
     }
 
     impl WriteHalf {
         fn write(&self, f: impl FnOnce(&Sock) -> io::Result<usize>) -> io::Result<usize> {
-            self.io.try_io(Interest::WRITABLE, |s| f(&s.0))
+            // Through a registration: not tried while the runtime has seen
+            // no readiness, and a `WouldBlock` clears the readiness.
+            match &self.io {
+                WriteReg::Kept(reg) => reg.try_io(Interest::WRITABLE, |s| f(&s.0)),
+                WriteReg::Lazy(lazy) => {
+                    let mut lazy = lazy.lock().unwrap();
+                    let Some(reg) = &*lazy else {
+                        return f(&self.sock);
+                    };
+                    let result = reg.try_io(Interest::WRITABLE, |s| f(&s.0));
+                    if result.is_ok() {
+                        // The wait is over: off the poller again.
+                        *lazy = None;
+                    }
+                    result
+                }
+            }
         }
 
         pub(crate) fn try_write(&self, buf: &[u8]) -> io::Result<usize> {
@@ -360,9 +404,40 @@ mod unix_halves {
             })
         }
 
+        /// Whether the socket can take more, registering it if needed. The
+        /// guard keeps the readiness; a write that blocks clears it.
+        fn poll_writable(&self, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+            match &self.io {
+                WriteReg::Kept(reg) => reg.poll_write_ready(cx).map_ok(|_| ()),
+                WriteReg::Lazy(lazy) => {
+                    let mut lazy = lazy.lock().unwrap();
+                    let reg = match &mut *lazy {
+                        Some(reg) => reg,
+                        empty => {
+                            let _runtime = self.handle.enter();
+                            // SAFETY: as in `split`.
+                            empty.insert(unsafe {
+                                AsyncFd::register_with_interest(
+                                    Shared(Arc::clone(&self.sock)),
+                                    Interest::WRITABLE,
+                                )?
+                            })
+                        }
+                    };
+                    reg.poll_write_ready(cx).map_ok(|_| ())
+                }
+            }
+        }
+
+        fn registered(&self) -> bool {
+            match &self.io {
+                WriteReg::Kept(_) => true,
+                WriteReg::Lazy(lazy) => lazy.lock().unwrap().is_some(),
+            }
+        }
+
         pub(crate) async fn writable(&self) -> io::Result<()> {
-            // The guard keeps the readiness; a write that blocks clears it.
-            self.io.writable().await.map(|_| ())
+            std::future::poll_fn(|cx| self.poll_writable(cx)).await
         }
 
         pub(super) fn poll_write_with(
@@ -371,18 +446,30 @@ mod unix_halves {
             mut f: impl FnMut(&Self) -> io::Result<usize>,
         ) -> Poll<io::Result<usize>> {
             loop {
-                if let Err(e) = std::task::ready!(self.io.poll_write_ready(cx)) {
-                    return Poll::Ready(Err(e));
+                // Registered: the readiness first, as tokio's own streams
+                // do (it also reports a runtime that shut down). Not
+                // registered: the write first, and the registration only
+                // if it blocks.
+                let registered = self.registered();
+                if registered {
+                    if let Err(e) = std::task::ready!(self.poll_writable(cx)) {
+                        return Poll::Ready(Err(e));
+                    }
                 }
                 match f(self) {
                     Err(e) if e.kind() == io::ErrorKind::WouldBlock => {}
                     result => return Poll::Ready(result),
                 }
+                if !registered {
+                    if let Err(e) = std::task::ready!(self.poll_writable(cx)) {
+                        return Poll::Ready(Err(e));
+                    }
+                }
             }
         }
 
         pub(super) fn shutdown_write(&self) -> io::Result<()> {
-            SockRef::from(&*self.io.get_ref().0).shutdown(std::net::Shutdown::Write)
+            SockRef::from(&*self.sock).shutdown(std::net::Shutdown::Write)
         }
     }
 
