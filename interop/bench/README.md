@@ -62,6 +62,9 @@ another Python than the default one (Ubuntu 24.04's package:
 headers and libraries are not under the directory above omniidl's `bin`.
 omniORBpy must be importable (on `PYTHONPATH`, or `PREFIX/python`).
 
+The C# program targets .NET 8. Where only a newer .NET is installed (Ubuntu
+26.04 packages .NET 10), set `DOTNET_ROLL_FORWARD=Major` to run it there.
+
 ## A program by hand
 
 ```sh
