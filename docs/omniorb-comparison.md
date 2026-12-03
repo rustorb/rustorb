@@ -6,6 +6,8 @@ Nov 28, 2026 更新：[速度の改善](perf-plan.md)（#203）の後に、実�
 
 Dec 2, 2026 更新：Windows の実機（AMD Ryzen 7 260）で rustorb の 6 実装と omniORB・omniORBpy 4.3.4 を測った（#227）。結果は「[Windows での結果](#windows-での結果amd-ryzen-7-26036d91d5)」。
 
+Dec 3, 2026 更新：Linux の実機（Intel Core i7-8700K、仮想マシンではない）で rustorb の 7 実装と omniORB・omniORBpy 4.3.4 を測った（#226）。結果は「[Linux の実機での結果](#linux-の実機での結果intel-core-i7-8700k6c7d807)」。
+
 rustorb と omniORB（C++ と omniORBpy）を、機能と速度で比べる。速度は、同じ IDL と同じ呼び方のベンチマークを両方の ORB と rustorb の全言語で書き（[interop/bench](../interop/bench/README.md)）、同一プロセス、別プロセス、rustorb と omniORB の相互接続、omniORB どうし、言語ごと、データの大きさ、速い周期、oneway、並行、接続の確立、CPU とメモリを測った。
 
 omniORB はバイナリとしてだけ使った（[clean-room 方針](clean-room-policy.md)）。下の omniORB の機能の欄は、omniORB の公開の文書と、動かして確かめた結果（初期参照の一覧など）による。ソースは読んでいない。
@@ -838,6 +840,237 @@ oneway（毎秒の回数、全部届くまで）
 | 一つの参照を 4 スレッドから | omniORB C++ の 6 割 | 上と同じく 1 回あたりのコストが効く。Windows 専用ではない |
 | oneway・大きなデータ | Windows では omniORB も同じくらい遅く、大きなデータは rustorb の方が速い | 今はしない。ソケットのバッファの大きさ（`SO_RCVBUF`・`SO_SNDBUF`）は、したくなったら試す |
 
+## Linux の実機での結果（Intel Core i7-8700K、6c7d807）
+
+[#226](https://github.com/rustorb/rustorb/issues/226)。速度の改善（#203）と Windows の修正（#230、#232）の後の main（6c7d807）を、Linux の実機（仮想マシンではない）で回した。omniORB・omniORBpy 4.3.4 も同じマシンで配布物からビルドして比べた。目的は、Mac で届かなかった目標（ping、CPU / ping、4 スレッド、1 MiB の `get`）が macOS のせいか、クラウドの仮想マシンのせいか、rustorb そのもののせいかを分けること。
+
+### まとめ（Linux）
+
+- **小さな呼び出しの往復**：ping p50 は omniORB C++ どうし 16.2 µs、rustorb どうし 22.3 µs（1.4 倍）。Mac・Windows（1.6 倍）より差が小さい。rustorb と omniORB を組むと 19〜23 µs
+- **CPU**：ping 1 回でクライアント 13.2 µs・サーバー 12.9 µs（omniORB C++ は 9.2 µs・9.5 µs、どちらも 1.4 倍）。Mac（2.3 倍）・Windows（2.3 倍と 1.7 倍）より差がずっと小さい。コンテキストスイッチは rustorb も omniORB も ping 1 回に 1.0 回（Mac の rustorb のクライアントは 2 回）
+- **同一プロセス**の ping は rustorb 0.68 µs、omniORB C++ 0.06 µs
+- **oneway** は rustorb どうし 18.3 万回/s、omniORB C++ どうし 34.1 万回/s（omniORB C++ どうしは実行により 24〜34 万回）。上限は rustorb の**クライアント**で決まる：rustorb のクライアントは rustorbpy 以外のどのサーバーにも 17〜18 万回、omniORB C++ のクライアントから rustorb のサーバーへは 25.7 万回。1 回の CPU はクライアント 5.5 µs と 2.0 µs、サーバー 4.7 µs と 4.9 µs で、サーバーは omniORB と同じ
+- **一つの参照を 4 スレッドから**：rustorb どうし 11.8 万回、omniORB C++ どうし 16.2 万回（1.4 倍）。小さな呼び出しの比と同じ
+- **大きなデータ**はほぼ並ぶ。1 MiB の echo は rustorb どうし 5.4 GB/s、omniORB C++ どうし 3.0 GB/s、omniORBpy どうし 6.4 GB/s。`get` は 5.2 GB/s と 5.5 GB/s で、rustorb のクライアントのコンテキストスイッチは 1 回 8.7 回（omniORB 16 回）。Mac の `get` の差（11〜12 回と 1.7 回）は Linux にはない
+- **giop:unix** は TCP より速い（rustorb 14.5 µs と 22.8 µs、omniORB C++ 6.7 µs と 16.4 µs）。クラウドで TCP より遅かったのは仮想マシンの事情。ただし rustorb のクライアントは giop:unix では ping 1 回に 2.0 回のコンテキストスイッチ（TCP では 1.0 回）で、呼び出し元のスレッドが自分で読む経路が Unix ソケットでは働いていない
+- **ping の p99** は rustorb 67 µs、omniORB C++ 31 µs（2.2 倍）。p50 の比（1.4 倍）より大きい。Mac は 27.4 µs と 18.5 µs（1.5 倍）
+- **rustorb が速いところ**：プロセスの起動から終わり（rustorb 1.7 ms、omniORB C++ 4.2 ms）、起動時のメモリ（5.0 MiB と 8.5 MiB）。最初の呼び出しは 317 µs と 328 µs で同じくらい
+- **言語ごと**：C++・Java・C#・C は小さな呼び出しで Rust とほぼ同じ（23〜26 µs）。大きなデータは rustorb C++ のサーバーが遅い（1 MiB の echo 1.25 GB/s、サーバーの CPU 1,589 µs で Rust の 5 倍）。Ruby は大きな octet 列が遅い（82 MB/s、[c-ruby-octets.md](c-ruby-octets.md)）
+
+### 環境（Linux）
+
+- 自作のデスクトップ、Intel Core i7-8700K（6 コア 12 スレッド、2017 年の世代）、メモリ 15 GiB、Ubuntu 26.04.1、カーネル 7.0.0。CPU の周波数の調整は既定のまま（`powersave`、`balance_performance`）
+- rustc 1.100.1（release ビルド）、GCC 15.2、Python 3.14.4、OpenJDK 25、.NET 10 SDK（C# のベンチは net8.0 向けなので `DOTNET_ROLL_FORWARD=Major` で動かした）、Ruby 3.3.8
+- omniORB 4.3.4 / omniORBpy 4.3.4 は SourceForge の配布物（tar.bz2、MD5 が SourceForge の値と一致）を `configure` と `make` でビルドして `~/.local/omniorb-4.3.4` に入れた。omniORBpy は Python 3.14 向け。ソースは読んでいない
+- クライアントとサーバーは同じマシンで、ループバックの TCP（`giop:tcp:127.0.0.1:`）と `giop:unix`。ほかのベンチは回さず、ほかの作業もしていない
+- 測ったのは rustorb の Rust・C++・Python・Java・C#・C・Ruby、omniORB C++、omniORBpy の 9 実装
+- 各ケース 0.3 秒の慣らしのあと 2 秒、3 回の中央値。失敗はなかった。rustorb どうしの ping p50 は、別々の 3 回の実行で 22.3〜22.8 µs に収まった
+
+### 同一プロセス（Linux）
+
+| | rustorb (Rust) | rustorb C++ | rustorbpy | Java | C# | C | Ruby | omniORB C++ | omniORBpy |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| ping（µs） | 0.68 | 0.79 | 2.47 | 1.04 | 0.90 | 0.81 | 2.64 | 0.06 | 0.46 |
+| any（µs） | 5.02 | 5.84 | 65.9 | 9.79 | 8.56 | 4.58 | 31.7 | 0.24 | 1.91 |
+| struct 100 個（µs） | 41.8 | 34.0 | 192 | 44.5 | 44.4 | 63.0 | 1,945 | 4.25 | 52.2 |
+| octet 256 KiB（µs） | 157 | 281 | 381 | 46.4 | 162 | 184 | 5,360 | 85.0 | 0.60 |
+| octet 1 MiB（µs） | 734 | 1,221 | 1,600 | 199 | 299 | 843 | 21,224 | 346 | 0.60 |
+| octet 8 MiB（MB/s） | 2,366 | 1,348 | 1,091 | 6,028 | 1,602 | 1,957 | 68.8 | 5,808 | — |
+| oneway（回/s） | 1,490,994 | 1,349,678 | 350,836 | 976,839 | 1,006,934 | 1,266,994 | 224,115 | 20,482,630 | 1,805,505 |
+| 4 スレッド（回/s） | 1,172,675 | 1,160,522 | 92,106 | 1,113,258 | 1,081,825 | 1,105,883 | 39,101 | 3,257,094 | 188,319 |
+| CPU / ping（µs） | 0.72 | 0.86 | 2.79 | 1.81 | 1.17 | 0.92 | 3.48 | 0.10 | 0.66 |
+
+- octet 列は 16 KiB（rustorb 1.65 µs）から 256 KiB（157 µs）で跳ね上がる。Windows と同じ形で、大きな領域の確保と最初の書き込み（ページの割り当て）の分と見ている（未確認）。Java（1 MiB 199 µs）と C#（299 µs）は Rust（734 µs）より速い
+
+### 別プロセス：同じ実装どうし（Linux）
+
+| 組 | ping p50（µs） | ping p99（µs） | any（µs） | struct 100（µs） | 1 MiB（MB/s） | 8 MiB（MB/s） | oneway（回/s） | 4 スレッド（回/s） | 4 プロセス（回/s） |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| rustorb (Rust) | 22.3 | 68.1 | 32.2 | 71.5 | 5,441 | 5,410 | 182,808 | 117,653 | 116,084 |
+| rustorb C++ | 23.0 | 68.8 | 34.8 | 64.0 | 1,251 | 1,074 | 178,465 | 114,771 | 113,839 |
+| rustorbpy | 52.2 | 97.8 | 128 | 327 | 1,436 | 1,359 | 44,309 | 28,422 | 27,575 |
+| Java | 25.5 | 70.9 | 41.8 | 85.7 | 2,599 | 2,752 | 160,514 | 108,651 | 104,963 |
+| C# | 23.6 | 68.9 | 39.1 | 77.2 | 1,651 | 2,302 | 154,398 | 110,304 | 107,166 |
+| C | 23.1 | 69.3 | 32.8 | 95.8 | 3,127 | 1,142 | 174,061 | 114,998 | 112,276 |
+| Ruby | 39.4 | 84.4 | 95.1 | 2,256 | 81.9 | 71.8 | 75,257 | 41,328 | 50,772 |
+| omniORB C++ | 16.2 | 29.4 | 23.7 | 36.2 | 2,994 | 2,759 | 341,225 | 162,296 | 165,043 |
+| omniORBpy | 19.4 | 32.8 | 32.0 | 135 | 6,412 | 5,721 | 174,877 | 83,208 | 90,736 |
+
+（Java・C#・C・Ruby の行は rustorb の 7 実装の全 49 組の実行から、ほかは omniORB を入れた実行から。両方にある rustorb どうしの値は 2% 以内で一致した）
+
+### 相互接続（Linux）
+
+行がクライアント、列がサーバー。
+
+ping の往復（p50、µs）
+
+| クライアント＼サーバー | rustorb (Rust) | rustorb C++ | rustorbpy | omniORB C++ | omniORBpy |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| rustorb (Rust) | 22.3 | 22.7 | 49.5 | 20.1 | 22.5 |
+| rustorb C++ | 22.9 | 23.0 | 49.9 | 20.8 | 22.5 |
+| rustorbpy | 25.4 | 25.8 | 52.2 | 23.0 | 25.0 |
+| omniORB C++ | 18.9 | 19.2 | 45.2 | 16.2 | 18.1 |
+| omniORBpy | 20.4 | 20.7 | 47.0 | 17.8 | 19.4 |
+
+any の往復（p50、µs）
+
+| クライアント＼サーバー | rustorb (Rust) | rustorb C++ | rustorbpy | omniORB C++ | omniORBpy |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| rustorb (Rust) | 32.2 | 33.8 | 88.5 | 29.2 | 33.9 |
+| rustorb C++ | 33.7 | 34.8 | 88.7 | 30.2 | 34.4 |
+| rustorbpy | 71.8 | 74.1 | 128 | 69.3 | 72.5 |
+| omniORB C++ | 27.7 | 28.7 | 83.6 | 23.7 | 27.9 |
+| omniORBpy | 31.3 | 33.3 | 86.4 | 27.6 | 32.0 |
+
+1 MiB の octet 列の echo（MB/s、往復の合計）
+
+| クライアント＼サーバー | rustorb (Rust) | rustorb C++ | rustorbpy | omniORB C++ | omniORBpy |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| rustorb (Rust) | 5,441 | 1,342 | 4,093 | 2,661 | 5,321 |
+| rustorb C++ | 4,325 | 1,251 | 3,273 | 2,408 | 4,072 |
+| rustorbpy | 1,640 | 823 | 1,436 | 2,279 | 4,040 |
+| omniORB C++ | 5,634 | 3,782 | 4,303 | 2,994 | 6,443 |
+| omniORBpy | 5,609 | 3,801 | 4,157 | 2,988 | 6,412 |
+
+1 MiB を送るだけ（`put`）／受け取るだけ（`get`）（MB/s）
+
+| クライアント＼サーバー | rustorb (Rust) | rustorbpy | omniORB C++ | omniORBpy |
+| --- | ---: | ---: | ---: | ---: |
+| rustorb (Rust) | 5,442 ／ 5,236 | 3,802 ／ 3,946 | 6,758 ／ 4,233 | 6,597 ／ 4,407 |
+| rustorbpy | 4,519 ／ 4,293 | 3,268 ／ 3,240 | 5,373 ／ 3,534 | 5,369 ／ 3,570 |
+| omniORB C++ | 5,772 ／ 5,894 | 3,912 ／ 4,381 | 6,051 ／ 5,465 | 6,071 ／ 5,435 |
+| omniORBpy | 5,546 ／ 5,816 | 3,963 ／ 4,359 | 6,012 ／ 5,382 | 5,893 ／ 5,291 |
+
+oneway（毎秒の回数、全部届くまで）
+
+| クライアント＼サーバー | rustorb (Rust) | rustorb C++ | rustorbpy | omniORB C++ | omniORBpy |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| rustorb (Rust) | 182,808 | 182,823 | 44,281 | 178,402 | 173,208 |
+| rustorb C++ | 178,118 | 178,465 | 45,010 | 171,976 | 165,372 |
+| rustorbpy | 130,161 | 128,829 | 44,309 | 127,954 | 134,072 |
+| omniORB C++ | 257,043 | 257,180 | 45,056 | 341,225 | 175,331 |
+| omniORBpy | 209,098 | 208,222 | 45,047 | 377,719 | 174,877 |
+
+一つの参照を 4 スレッドから（毎秒の回数）
+
+| クライアント＼サーバー | rustorb (Rust) | rustorb C++ | rustorbpy | omniORB C++ | omniORBpy |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| rustorb (Rust) | 117,653 | 116,182 | 29,022 | 131,524 | 87,540 |
+| rustorb C++ | 116,278 | 114,771 | 28,706 | 129,925 | 89,254 |
+| rustorbpy | 93,897 | 91,666 | 28,422 | 102,178 | 80,899 |
+| omniORB C++ | 136,640 | 137,834 | 28,943 | 162,296 | 91,101 |
+| omniORBpy | 97,620 | 97,387 | 28,633 | 107,757 | 83,208 |
+
+- 小さな呼び出しは、rustorb の側ごとに 2〜3 µs 延びる（omniORB C++ どうし 16.2 µs、片側が rustorb で 18.9〜20.1 µs、両側で 22.3 µs）。Windows のように片側でほぼ全部の差が出ることはない
+- oneway は、行（クライアント）で決まる。rustorb のクライアントは rustorbpy 以外のどのサーバーにも 17〜18 万回、omniORB C++ のクライアントは rustorb のサーバーに 25.7 万回、omniORB C++ のサーバーに 34.1 万回
+- 大きなデータは、`put`・`get` がどの組も 3〜7 GB/s でほぼ並ぶ。echo は rustorb C++ のサーバー（1.3〜3.8 GB/s）と omniORB C++ のサーバー（2.3〜3.0 GB/s）が遅め
+- 4 スレッドは、omniORB C++ のクライアントから rustorb のサーバーへ 13.7 万回、rustorb のクライアントから omniORB C++ へ 13.2 万回。差はクライアントとサーバーの両方に半分ずつある
+
+言語ごと（Java・C#・C・Ruby と omniORB C++ の組、TCP）：
+
+| 場合 | Java | C# | C | Ruby |
+| --- | ---: | ---: | ---: | ---: |
+| ping p50（L → omniORB C++） | 21.9 µs | 20.8 µs | 20.5 µs | 23.0 µs |
+| ping p50（omniORB C++ → L） | 19.8 µs | 19.2 µs | 19.3 µs | 31.2 µs |
+| oneway（omniORB C++ → L） | 25.5 万/s | 49.1 万/s | 25.2 万/s | 8.3 万/s |
+| 1 MiB の echo（L → omniORB C++） | 2,073 MB/s | 1,906 MB/s | 2,470 MB/s | 183 MB/s |
+| 最初の呼び出し（L → omniORB C++） | 5.4 ms | 1.0 ms | 257 µs | 198 µs |
+
+### 接続の確立と起動（Linux）
+
+新しいクライアントのプロセスでの最初の `ping`（接続の確立を含む）と、そのプロセスの起動から終わりまで。
+
+| 組 | 最初の呼び出し（µs） | クライアントのプロセス全体（ms） | サーバー起動時（MiB） |
+| --- | ---: | ---: | ---: |
+| rustorb (Rust) → rustorb (Rust) | 317 | 1.7 | 5.0 |
+| rustorb C++ → rustorb C++ | 342 | 1.8 | 7.4 |
+| rustorbpy → rustorbpy | 454 | 61.5 | 21.7 |
+| Java → Java | 5,564 | 288 | 109 |
+| C# → C# | 1,045 | 38.6 | 31.7 |
+| C → C | 308 | 1.6 | 6.2 |
+| Ruby → Ruby | 294 | 66.2 | 25.6 |
+| omniORB C++ → omniORB C++ | 328 | 4.2 | 8.5 |
+| omniORBpy → omniORBpy | 366 | 36.8 | 19.7 |
+| rustorb (Rust) → omniORB C++ | 213 | 1.7 | 8.5 |
+| omniORB C++ → rustorb (Rust) | 354 | 4.2 | 5.0 |
+
+- Windows で rustorb のクライアントだけ遅かった最初の呼び出しは、Linux では起きない（omniORB と同じくらい）
+
+### giop:unix（Linux）
+
+同じ実装どうし、TCP と `giop:unix` を同じ実行で回した。
+
+| 組 | ping p50 TCP／unix（µs） | ping p99 TCP／unix（µs） | any TCP／unix（µs） | 1 MiB の echo TCP／unix（MB/s） | oneway TCP／unix（回/s） | 4 スレッド TCP／unix（回/s） |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| rustorb (Rust) | 22.8 ／ 14.5 | 67.0 ／ 28.9 | 32.6 ／ 27.0 | 5,147 ／ 7,219 | 18.5 万 ／ 43.8 万 | 11.8 万 ／ 16.8 万 |
+| rustorb C++ | 23.2 ／ 17.8 | 68.8 ／ 29.6 | 34.9 ／ 31.9 | 1,232 ／ 1,055 | 17.9 万 ／ 39.9 万 | 11.6 万 ／ 16.3 万 |
+| rustorbpy | 52.1 ／ 40.0 | 98.1 ／ 73.1 | 128 ／ 120 | 1,432 ／ 1,345 | 4.4 万 ／ 4.5 万 | 2.9 万 ／ 2.8 万 |
+| omniORB C++ | 16.4 ／ 6.7 | 31.1 ／ 14.3 | 23.4 ／ 13.4 | 2,985 ／ 3,391 | 23.6 万 ／ 39.7 万 | 16.3 万 ／ 30.9 万 |
+| omniORBpy | 19.5 ／ 9.6 | 34.9 ／ 23.6 | 32.6 ／ 21.0 | 6,332 ／ 10,510 | 16.8 万 ／ 16.6 万 | 8.2 万 ／ 8.5 万 |
+
+- どの実装も giop:unix の方が速い。クラウドで rustorb の giop:unix が TCP より遅かった（55.6 µs と 41.7 µs）のは、この実機では起きない
+- giop:unix の ping は rustorb 14.5 µs、omniORB C++ 6.7 µs（2.2 倍）で、TCP（1.4 倍）より差が大きい。rustorb のクライアントは giop:unix では ping 1 回に 2.0 回のコンテキストスイッチ（omniORB 1.1 回、rustorb の TCP 1.0 回）、CPU はクライアント 11.7 µs・サーバー 11.9 µs（omniORB C++ 5.1 µs・5.1 µs）。呼び出し元のスレッドが自分で読む経路（#205・#207）が Unix ソケットでは使われていない見立て
+- omniORB C++ どうしの oneway は、この実行では TCP 23.6 万回（ほかの実行では 24.9 万回と 34.1 万回）と、実行ごとのばらつきが大きい。rustorb どうしは 17.6〜18.5 万回に収まる
+
+### CPU とメモリ（Linux）
+
+1 回あたりの CPU 時間（µs）と、サーバーの最大の RSS。
+
+| 組 | クライアント CPU / ping | サーバー CPU / ping | クライアント CPU / 1 MiB | サーバー CPU / 1 MiB | クライアント CPU / oneway | サーバー CPU / oneway | サーバーの最大（MiB） |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| rustorb (Rust) → rustorb (Rust) | 13.2 | 12.9 | 297 | 311 | 5.5 | 4.7 | 22.2 |
+| rustorb C++ → rustorb C++ | 13.4 | 13.2 | 437 | 1,589 | 5.6 | 4.8 | 62.9 |
+| rustorbpy → rustorbpy | 16.9 | 41.7 | 1,201 | 465 | 2.8 | 22.4 | 49.8 |
+| omniORB C++ → omniORB C++ | 9.2 | 9.5 | 272 | 615 | 2.0 | 4.9 | 26.8 |
+| omniORBpy → omniORBpy | 10.9 | 11.4 | 252 | 257 | 1.9 | 11.3 | 29.1 |
+| rustorb (Rust) → omniORB C++ | 12.9 | 10.2 | 346 | 642 | 5.6 | 3.7 | 24.8 |
+| omniORB C++ → rustorb (Rust) | 9.9 | 13.1 | 262 | 304 | 3.9 | 3.6 | 22.2 |
+
+- ping 1 回の CPU は、rustorb がクライアントで 1.4 倍、サーバーで 1.4 倍（Mac 2.3 倍・2.3 倍、Windows 2.3 倍・1.7 倍、クラウド 1.3 倍・1.8 倍）
+- oneway のクライアントの CPU は rustorb 5.5 µs、omniORB C++ 2.0 µs（2.8 倍）。oneway の上限はこれで決まる（1 / 5.5 µs ≒ 18 万回）。サーバーの CPU は omniORB と同じ（4.7 µs と 4.9 µs）
+- 1 MiB の echo の CPU は、rustorb C++ のサーバーが 1,589 µs で Rust のサーバー（311 µs）の 5 倍。C++ のバインディングでの octet 列の受け渡しのコピー
+
+### ほかのマシンとのちがい（Linux を足して）
+
+| 項目 | Linux 実機（i7-8700K） | クラウド（Xeon 4 コア、Linux） | Mac（M5 Max） | Windows（Ryzen 7 260） |
+| --- | --- | --- | --- | --- |
+| ping p50、rustorb どうし／omniORB C++ どうし | 22.3 ／ 16.2 µs（1.4 倍） | 41.7 ／ 30.4 µs（1.4 倍） | 19.2 ／ 12.3 µs（1.6 倍） | 33.0 ／ 20.6 µs（1.6 倍） |
+| CPU / ping（クライアント・サーバー）、rustorb／omniORB C++ | 13.2・12.9 ／ 9.2・9.5 µs | 19.0・27.4 ／ 15.1・15.3 µs | 9.4・9.5 ／ 4.0・4.2 µs | 22.0・22.5 ／ 9.7・13.4 µs |
+| クライアントのコンテキストスイッチ / ping、rustorb／omniORB C++ | 1.0 ／ 1.0 | 1.04 ／ 1.0 | 2 ／ 1 | — |
+| 同一プロセスの ping、rustorb／omniORB C++ | 0.68 ／ 0.06 µs | 0.65 ／ 0.06 µs | 0.29 ／ 0.04 µs | 0.55 ／ 0.06 µs |
+| oneway、rustorb どうし／omniORB C++ どうし | 18.3 万／34.1 万回 | 47.6 万／12.3 万回 | 41.4 万／66.0 万回 | 16.7 万／16.3 万回 |
+| 4 スレッド、rustorb どうし／omniORB C++ どうし | 11.8 万／16.2 万回 | 13.7 万／22.3 万回 | 13.2 万／20.6 万回 | 9.1 万／14.4 万回 |
+| 1 MiB の echo、rustorb どうし／omniORB C++ どうし | 5.4 ／ 3.0 GB/s | 3.6 ／ 3.8 GB/s | 12.5 ／ 3.4 GB/s | 1.80 ／ 0.19 GB/s |
+| 1 MiB の `get`、rustorb どうし／omniORB C++ どうし | 5.2 ／ 5.5 GB/s | 3.0 ／ 4.9 GB/s | 10.3 ／ 11.9 GB/s | 2.09 ／ 1.31 GB/s |
+| giop:unix の ping、rustorb／omniORB C++ | 14.5 ／ 6.7 µs（TCP より速い） | 55.6 ／ 23.0 µs（rustorb は TCP より遅い） | 12.6 ／ 6.1 µs | — |
+| 最初の呼び出し、rustorb どうし／omniORB C++ どうし | 317 ／ 328 µs | 301 ／ 296 µs | 149 ／ 377 µs | 1,698 ／ 613 µs |
+| 起動から終わり、rustorb／omniORB C++ | 1.7 ／ 4.2 ms | 2.3 ／ 4.6 ms | 2.8 ／ 5.1 ms | 10.1 ／ 11.2 ms |
+| 起動時のメモリ、rustorb／omniORB C++ | 5.0 ／ 8.5 MiB | 4.5 ／ 8.3 MiB | 2.9 ／ 3.5 MiB | 6.1 ／ 7.0 MiB |
+
+- Linux の実機では、小さな呼び出しの CPU の比が 1.4 倍で、Mac・Windows の 2.3 倍よりずっと小さい。コンテキストスイッチも omniORB と同じ 1 回。Mac の CPU の差の半分くらいは macOS の経路（クライアントの 2 回のコンテキストスイッチ）による、という #226 の見立てに合う
+- 大きなデータの `get` も Linux では omniORB とほぼ並ぶ（5.2 と 5.5 GB/s）。Mac の `get` の差は macOS の受信の経路（`SO_RCVLOWAT` が無い）による見立てに合う
+- oneway は、クラウドでは rustorb が omniORB の 3.9 倍、Linux の実機では omniORB の半分と、マシンで向きが逆になる。この実機では rustorb のクライアントの 1 回の CPU（5.5 µs）が上限を決める。クラウドの omniORB C++ どうしの 12.3 万回は、仮想マシンでの omniORB の事情と見ている（未確認）
+
+### 届かなかった目標の次の手（#226）
+
+[perf-plan.md](perf-plan.md#目標) の目標のうち Mac で届かなかったものを、Linux の結果で分けた。どれもまだ issue にしていない。
+
+| 目標 | Linux の実機 | 見立て | 次の手 |
+| --- | --- | --- | --- |
+| ping p50 15 µs 以下 | 22.3 µs（omniORB 16.2 µs、1.4 倍） | 差の半分くらいは macOS の経路。残りは rustorb の 1 回あたりの CPU（片側 3〜4 µs） | macOS で呼び出し元のスレッドが自分で読む経路を確かめる（macOS の仕事）。1 要求の経路の CPU を perf で見る（全体の仕事） |
+| CPU / ping 6 µs 以下 | 13.2・12.9 µs（9.2・9.5 µs、1.4 倍） | 同上。Linux では比が 1.4 倍で、Mac の 2.3 倍の差の多くは macOS | 同上 |
+| 4 スレッドから 18 万回/s | 11.8 万回/s（16.2 万回/s、1.4 倍） | 小さな呼び出しの比と同じ。1 回のコストが効く | 上の 1 回あたりの CPU を減らせば付いてくる。専用の仕事にはしない |
+| 1 MiB の `get` 10 GB/s | 4.4 GB/s（omniORBpy のサーバーから。omniORB C++ のクライアントは 5.4 GB/s）、rustorb どうし 5.2 GB/s | Linux では差が 2 割以下で、コンテキストスイッチも omniORB より少ない。Mac の差は macOS の受信の経路 | macOS で `SO_RCVLOWAT` に当たる調整か、呼び出し元のスレッドが大きな返事を自分で読む経路（macOS の仕事） |
+
+Linux で新しく見えたもの：
+
+| 候補 | 根拠 | 見込み |
+| --- | --- | --- |
+| giop:unix で呼び出し元のスレッドが自分で読む | rustorb のクライアントは giop:unix で ping 1 回に 2.0 回のコンテキストスイッチ（TCP 1.0 回）、omniORB C++ の 2.2 倍 | TCP と同じ経路を Unix ソケットにも使う。Linux と macOS の両方に効く |
+| oneway のクライアントの送信の経路 | rustorb のクライアントの CPU が 1 回 5.5 µs（omniORB C++ 2.0 µs）で、Linux の実機では oneway の上限を決めている | クライアントの oneway の 1 回の経路を perf で見る |
+| ping の p99 | rustorb 67 µs、omniORB C++ 31 µs（p50 の比 1.4 倍に対して 2.2 倍）。giop:unix では 29 µs と 14 µs | 長くかかる呼び出しがどこで待っているかを調べる（スレッドの起床か、CPU の省電力の状態からの戻りか、未確認） |
+| rustorb C++ の大きなデータ | rustorb C++ のサーバーは 1 MiB の echo で CPU 1,589 µs（Rust 311 µs）。Windows でも C++ どうし 0.93 GB/s と Rust の半分 | C++ のバインディングでの octet 列の受け渡しのコピーを減らす |
+
 ## 差の見立てと改善の候補
 
 測った結果からの見立てで、プロファイルでの確認はまだしていない。直すなら、それぞれ issue にしてから取りかかる。
@@ -895,6 +1128,16 @@ Windows の表は、次の 3 回の実行から（PowerShell、`JAVA_HOME` に J
 | `python interop/bench/run-bench.py --impls rustorb,rustorbcpp,rustorbpy,rustorbjava,rustorbcs,rustorbc` | rustorb の同一プロセス、rustorb の 6 実装の全 36 組 |
 | `python interop/bench/run-bench.py --modes inproc --impls omniorbcpp,omniorbpy` | omniORB の同一プロセス |
 | `python interop/bench/run-bench.py --modes pairs --pairs <5 実装の 25 組と L:omniorbcpp,omniorbcpp:L>`（L は Java・C#・C） | 相互接続、言語ごと、接続の確立と起動、CPU とメモリ |
+
+Linux の実機の表は、次の 5 回の実行から（`OMNIIDL=~/.local/omniorb-4.3.4/bin/omniidl OMNIORB_PREFIX=~/.local/omniorb-4.3.4`、`JAVA_HOME` に OpenJDK 25、`DOTNET_ROLL_FORWARD=Major`）。
+
+| 実行 | 内容 |
+| --- | --- |
+| `--quick --stats` | 短い組と rustorb の内部の数 |
+| `--modes inproc`（9 実装） | 同一プロセス |
+| `--modes pairs --pairs <5 実装の 25 組と L:omniorbcpp,omniorbcpp:L>`（L は Java・C#・C・Ruby） | 相互接続、言語ごと、接続の確立と起動、CPU とメモリ |
+| `--modes pairs --pairs all`（rustorb の 7 実装、49 組） | 同じ実装どうしの Java・C#・C・Ruby の行 |
+| `--modes pairs --pairs same --transports tcp,unix`（5 実装） | giop:unix |
 
 同じマシンで測った値どうしだけを比べる。別のマシンに分けたクライアントとサーバーでの結果は、取れたらここに足す。
 
