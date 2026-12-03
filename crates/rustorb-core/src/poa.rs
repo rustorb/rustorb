@@ -23,6 +23,7 @@ use std::thread::{self, ThreadId};
 
 use rustorb_giop::{IiopProfile, TaggedComponent};
 
+use crate::fasthash::FastMap;
 use crate::pool::Job;
 use crate::servant::{Cookie, ServantLocator};
 use crate::server::Server;
@@ -923,8 +924,8 @@ pub(crate) struct PoaInner {
 #[derive(Default)]
 struct PoaState {
     destroyed: bool,
-    children: HashMap<String, Arc<PoaInner>>,
-    active: HashMap<ObjectId, Arc<dyn Servant>>,
+    children: FastMap<String, Arc<PoaInner>>,
+    active: FastMap<ObjectId, Arc<dyn Servant>>,
     /// The ObjectId of each active servant, by address, for UNIQUE_ID.
     ids: HashMap<usize, ObjectId>,
     next_id: u32,
@@ -937,7 +938,7 @@ struct PoaState {
     activating: HashSet<String>,
     /// Requests running on each object that was found in the active object
     /// map or incarnated.
-    running: HashMap<Arc<[u8]>, usize>,
+    running: FastMap<Arc<[u8]>, usize>,
     /// Deactivated objects to etherealize once their last request ends.
     deactivated: HashMap<ObjectId, Arc<dyn Servant>>,
 }

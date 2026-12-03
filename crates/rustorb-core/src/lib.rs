@@ -60,6 +60,7 @@ mod connection;
 pub mod dii;
 pub mod dynany;
 mod exception;
+mod fasthash;
 mod fixed;
 pub mod idl;
 mod idle;

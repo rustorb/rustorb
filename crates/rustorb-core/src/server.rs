@@ -19,7 +19,7 @@
 //! as for a connection ([`Server::call_local`]); docs/colocated-calls.md.
 
 use std::collections::hash_map::RandomState;
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 use std::hash::{BuildHasher, Hasher};
 use std::io;
 use std::net::SocketAddr;
@@ -45,6 +45,7 @@ use tokio::task::JoinHandle;
 use crate::ObjectRef;
 use crate::codeset::{CONVERSION_CHAR, NATIVE_CHAR, NATIVE_WCHAR};
 use crate::connection::{Closed, Connection, Slot, Transport, summary};
+use crate::fasthash::{FastMap, FastSet};
 use crate::idle::{self, Stamp};
 use crate::orb::OrbInner;
 use crate::pi::{self, Interceptors, ServerEnding, ServerException, ServerRequestInfo};
@@ -122,7 +123,7 @@ pub(crate) struct Server {
     root: OnceLock<Arc<PoaInner>>,
     /// Simple object keys registered with `Orb::register_object_key`, and
     /// the POA keys they stand for.
-    simple_keys: Mutex<HashMap<Vec<u8>, Vec<u8>>>,
+    simple_keys: Mutex<FastMap<Vec<u8>, Vec<u8>>>,
     pool: Mutex<Option<Pool>>,
     managers: Mutex<Vec<Weak<ManagerInner>>>,
     /// The POA managers that exist, for the `POAManagerFactory`.
@@ -343,7 +344,7 @@ impl Server {
             lag: Lag::new(options.follow_linger),
             idle_timeout: options.server_idle_timeout,
             root: OnceLock::new(),
-            simple_keys: Mutex::new(HashMap::new()),
+            simple_keys: Mutex::new(FastMap::default()),
             pool: Mutex::new(Some(Pool::new(
                 options.min_server_threads,
                 options.max_server_threads,
@@ -1092,6 +1093,12 @@ impl Server {
         }
         if !matches!(poa.policies().thread, ThreadPolicy::OrbCtrl) {
             self.admit(&poa, id, request);
+            return;
+        }
+        // An active manager runs it at once, as `dispatch` would, without
+        // the closure and the slot below (a colocated call does the same).
+        if poa.manager.inner.is_active() {
+            self.upcall(&poa, &id, request);
             return;
         }
         // The verdict comes at once, or later from another thread (a
@@ -2231,8 +2238,10 @@ impl Drop for ServerConn {
 
 #[derive(Default)]
 struct Requests {
-    pending: HashSet<u32>,
-    cancelled: HashSet<u32>,
+    // At most `max_requests_per_connection` ids of the client's: hashed
+    // cheaply ([`FastSet`]).
+    pending: FastSet<u32>,
+    cancelled: FastSet<u32>,
     /// `CloseConnection` is sent or about to be: no more requests that
     /// expect a reply are processed.
     closing: bool,

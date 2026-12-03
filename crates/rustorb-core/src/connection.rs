@@ -16,7 +16,6 @@
 //! connection's reader hands it the replies.
 
 use std::collections::HashMap;
-use std::hash::{BuildHasherDefault, Hasher};
 use std::io::{self, IoSlice};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
@@ -29,6 +28,7 @@ use tokio::io::AsyncWriteExt;
 use tokio::net::{TcpSocket, TcpStream};
 use tokio::sync::oneshot;
 
+use crate::fasthash::FastMap;
 use crate::idle::Stamp;
 use crate::server::{Outbox, Server, ServerConn};
 use crate::sock::{Stream, WriteHalf};
@@ -249,34 +249,13 @@ fn thread_tag() -> u64 {
     TAG.with(|t| *t)
 }
 
-/// Hashes the request ids of a connection: ids this ORB chose itself, so
-/// a multiplication spreads them well enough, and costs less than the
-/// default hasher on every call.
-#[derive(Default)]
-struct IdHasher(u64);
-
-impl Hasher for IdHasher {
-    fn finish(&self) -> u64 {
-        self.0
-    }
-
-    fn write(&mut self, bytes: &[u8]) {
-        for &b in bytes {
-            self.0 = (self.0.rotate_left(8) ^ u64::from(b)).wrapping_mul(0x9e37_79b9_7f4a_7c15);
-        }
-    }
-
-    fn write_u32(&mut self, n: u32) {
-        self.0 = u64::from(n).wrapping_mul(0x9e37_79b9_7f4a_7c15);
-    }
-}
-
 /// What a waiting caller receives.
 pub(crate) type Delivery = Result<Message, Closed>;
 
 #[derive(Debug)]
 struct Pending {
-    waiters: HashMap<u32, oneshot::Sender<Delivery>, BuildHasherDefault<IdHasher>>,
+    /// Request ids this ORB chose: hashed cheaply ([`FastMap`]).
+    waiters: FastMap<u32, oneshot::Sender<Delivery>>,
     closed: Option<Closed>,
 }
 
@@ -392,7 +371,7 @@ impl Connection {
             writer: Writer::Stream(tokio::sync::Mutex::new(writer)),
             tls: session,
             pending: Mutex::new(Pending {
-                waiters: HashMap::default(),
+                waiters: FastMap::default(),
                 closed: None,
             }),
             // The side that opened a connection uses even request ids,
@@ -429,7 +408,7 @@ impl Connection {
             writer: Writer::Outbox(out),
             tls: None,
             pending: Mutex::new(Pending {
-                waiters: HashMap::default(),
+                waiters: FastMap::default(),
                 closed: None,
             }),
             next_request_id: AtomicU32::new(1),
