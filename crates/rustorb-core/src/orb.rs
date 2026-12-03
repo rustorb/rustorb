@@ -1538,7 +1538,8 @@ impl Orb {
         }
     }
 
-    /// Runs `fut` on the ORB's runtime and waits for it.
+    /// Runs `fut` on the ORB's runtime and waits for it. A large future is
+    /// best passed pinned (`Pin<&mut F>`), so that it is not moved.
     pub(crate) fn block_on<F: Future>(&self, fut: F) -> Result<F::Output, SystemException> {
         if Handle::try_current().is_ok() {
             return Err(SystemException::new(
@@ -1592,7 +1593,12 @@ impl Orb {
             let opened;
             {
                 let mut conns = self.inner.connections.lock().unwrap();
-                match conns.entry(key.clone()).or_default().pick(max) {
+                // Looked up first: `entry` would copy the key on every call.
+                let slot = match conns.get_mut(key) {
+                    Some(slot) => slot,
+                    None => conns.entry(key.clone()).or_default(),
+                };
+                match slot.pick(max) {
                     Pick::Use(lease) => return Ok(lease),
                     Pick::Open => break,
                     // Made under the lock: the wake-up of a connection
