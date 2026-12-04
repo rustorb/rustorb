@@ -218,6 +218,10 @@ impl<'a> Decoder<'a> {
     /// Reads `n` raw octets without alignment.
     #[inline]
     pub fn read_octets(&mut self, n: usize) -> Result<&'a [u8]> {
+        // No valuetype was read: no chunk to stay in.
+        if self.values.is_none() {
+            return self.read_octets_raw(n);
+        }
         if n > 0 {
             self.chunk_boundary()?;
             self.check_in_chunk(n)?;

@@ -12,7 +12,7 @@
 //! other repeated types in full. Reading accepts an indirection to any
 //! TypeCode that started earlier in the same outermost TypeCode.
 
-use std::collections::HashMap;
+use crate::fasthash::FastMap;
 use std::sync::Arc;
 
 use rustorb_cdr::{Decoder, Encoder, Error, Result};
@@ -31,7 +31,7 @@ impl TypeCode {
     pub fn encode(&self, enc: &mut Encoder) -> Result<()> {
         Writer {
             arena: &self.arena,
-            open: HashMap::new(),
+            open: FastMap::default(),
         }
         .write(enc, 0, self.index)
     }
@@ -40,7 +40,7 @@ impl TypeCode {
     pub fn decode(dec: &mut Decoder<'_>) -> Result<TypeCode> {
         let mut r = Reader {
             nodes: Vec::new(),
-            starts: HashMap::new(),
+            starts: FastMap::default(),
             depth: 0,
         };
         let index = r.read(dec)?;
@@ -70,7 +70,7 @@ fn invalid(why: &'static str) -> Error {
 struct Writer<'a> {
     arena: &'a Arena,
     /// The nodes being written, with the stream offset of their kind.
-    open: HashMap<u32, isize>,
+    open: FastMap<u32, isize>,
 }
 
 impl Writer<'_> {
@@ -241,7 +241,9 @@ struct Reader {
     /// Nodes by the address of their kind in memory. The encapsulations
     /// are slices of the outer buffer, so addresses measure stream offsets
     /// across encapsulations.
-    starts: HashMap<usize, u32>,
+    /// Hashed cheaply ([`FastMap`]): addresses in this process's memory,
+    /// which a peer cannot choose.
+    starts: FastMap<usize, u32>,
     depth: usize,
 }
 

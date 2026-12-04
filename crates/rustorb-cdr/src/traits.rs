@@ -39,6 +39,7 @@ macro_rules! impl_number {
     ($($ty:ty => $write:ident, $read:ident;)*) => {
         $(
             impl CdrEncode for $ty {
+                #[inline]
                 fn encode(&self, enc: &mut Encoder) -> Result<()> {
                     enc.$write(*self);
                     Ok(())
@@ -46,6 +47,7 @@ macro_rules! impl_number {
             }
 
             impl CdrDecode for $ty {
+                #[inline]
                 fn decode(dec: &mut Decoder<'_>) -> Result<Self> {
                     dec.$read()
                 }

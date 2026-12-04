@@ -89,6 +89,7 @@ impl<'a> OutStream<'a> {
     }
 
     /// Writes a `string` in the negotiated `char` code set.
+    #[inline]
     pub fn write_string(&mut self, s: &str) -> Result<(), SystemException> {
         let bytes = self.code_sets.encode_string(s)?;
         Ok(self.enc.write_string_bytes(&bytes)?)
@@ -340,12 +341,14 @@ impl<'a> InStream<'a> {
     }
 
     /// Reads a value with its [`CdrDecode`] implementation.
+    #[inline]
     pub fn read<T: CdrDecode>(&mut self) -> Result<T, SystemException> {
         let completed = self.completed;
         T::decode(&mut self.dec).map_err(|_| marshal_with(completed))
     }
 
     /// Reads a `string` in the negotiated `char` code set.
+    #[inline]
     pub fn read_string(&mut self) -> Result<String, SystemException> {
         let completed = self.completed;
         let bytes = self
