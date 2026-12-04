@@ -695,8 +695,9 @@ pub(crate) struct OrbInner {
     pi_on: AtomicBool,
     /// The Portable Interceptors, until the ORB is destroyed.
     pi: Mutex<Option<Arc<crate::pi::Interceptors>>>,
-    /// The `BidirectionalPolicy` set with [`Orb::set_policy_overrides`].
-    pub(crate) bidir_override: Mutex<Option<crate::Bidirectional>>,
+    /// The `BidirectionalPolicy` set with [`Orb::set_policy_overrides`]
+    /// ([`BidirOverride`]): read on every call, so not behind a lock.
+    pub(crate) bidir_override: BidirOverride,
     /// The `SyncScopePolicy` override of the ORB's `PolicyManager`.
     pub(crate) sync_scope: std::sync::atomic::AtomicI32,
     /// The threads that run the callbacks of
@@ -883,7 +884,7 @@ impl Orb {
                 serial: crate::pi::new_serial(),
                 pi_on: AtomicBool::new(false),
                 pi: Mutex::new(None),
-                bidir_override: Mutex::new(None),
+                bidir_override: BidirOverride::default(),
                 sync_scope: crate::policy::new_sync_scope_cell(None),
                 replies: Mutex::new(Ok(None)),
             }),
@@ -1259,7 +1260,7 @@ impl Orb {
     /// bidirectional GIOP: [`OrbOptions::offer_bidir`], or a
     /// `BidirectionalPolicy` override of the ORB.
     pub(crate) fn offers_bidir(&self) -> bool {
-        match *self.inner.bidir_override.lock().unwrap() {
+        match self.inner.bidir_override.get() {
             Some(v) => v == crate::Bidirectional::Both,
             None => self.inner.options.offer_bidir,
         }
@@ -1269,7 +1270,7 @@ impl Orb {
     /// [`OrbOptions::accept_bidir`], or a `BidirectionalPolicy` override
     /// of the ORB.
     pub(crate) fn accepts_bidir(&self) -> bool {
-        match *self.inner.bidir_override.lock().unwrap() {
+        match self.inner.bidir_override.get() {
             Some(v) => v == crate::Bidirectional::Both,
             None => self.inner.options.accept_bidir,
         }
@@ -1900,5 +1901,28 @@ impl<F: Future> Future for InRuntime<F> {
         let this = &mut *self;
         let _runtime = this.handle.enter();
         this.fut.as_mut().poll(cx)
+    }
+}
+
+/// An `Option<Bidirectional>` in an atomic: 0 none, 1 `Normal`, 2 `Both`.
+#[derive(Debug, Default)]
+pub(crate) struct BidirOverride(std::sync::atomic::AtomicU8);
+
+impl BidirOverride {
+    pub(crate) fn get(&self) -> Option<crate::Bidirectional> {
+        match self.0.load(Ordering::Acquire) {
+            1 => Some(crate::Bidirectional::Normal),
+            2 => Some(crate::Bidirectional::Both),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn set(&self, value: Option<crate::Bidirectional>) {
+        let v = match value {
+            None => 0,
+            Some(crate::Bidirectional::Normal) => 1,
+            Some(crate::Bidirectional::Both) => 2,
+        };
+        self.0.store(v, Ordering::Release);
     }
 }

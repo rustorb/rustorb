@@ -526,10 +526,10 @@ impl Orb {
         self.set_call_timeout(scope.timeout.map(time_t_to_duration));
         store_sync_scope(&self.inner.sync_scope, scope.sync_scope);
         let bidir = policies.iter().find_map(bidirectional);
-        let mut stored = self.inner.bidir_override.lock().unwrap();
+        let stored = &self.inner.bidir_override;
         match (bidir, set_add) {
-            (Some(v), _) => *stored = Some(v),
-            (None, SetOverrideType::Set) => *stored = None,
+            (Some(v), _) => stored.set(Some(v)),
+            (None, SetOverrideType::Set) => stored.set(None),
             (None, SetOverrideType::Add) => {}
         }
         Ok(())
@@ -539,7 +539,7 @@ impl Orb {
     pub fn policy_overrides(&self, types: &[PolicyType]) -> Vec<PolicyValue> {
         let mut out = overrides(self.scope(), types);
         if types.is_empty() || types.contains(&BIDIRECTIONAL_POLICY_TYPE) {
-            if let Some(v) = *self.inner.bidir_override.lock().unwrap() {
+            if let Some(v) = self.inner.bidir_override.get() {
                 out.push(PolicyValue::Poa(Policy::Bidirectional(v)));
             }
         }
