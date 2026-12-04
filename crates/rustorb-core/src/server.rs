@@ -194,6 +194,43 @@ fn initialize() -> SystemException {
     SystemException::new(SystemExceptionKind::INITIALIZE, 0, CompletionStatus::No)
 }
 
+/// The servant side of a reference to an object of this process, for
+/// [`ObjectRef::call_typed`](crate::ObjectRef::call_typed): found from the
+/// object key once and kept by the reference (as [`WeakTypedTarget`]).
+pub(crate) struct TypedTarget {
+    pub(crate) server: Arc<Server>,
+    pub(crate) poa: Arc<PoaInner>,
+    pub(crate) id: Arc<[u8]>,
+}
+
+impl TypedTarget {
+    pub(crate) fn downgrade(&self) -> WeakTypedTarget {
+        WeakTypedTarget {
+            server: Arc::downgrade(&self.server),
+            poa: Arc::downgrade(&self.poa),
+            id: Arc::clone(&self.id),
+        }
+    }
+}
+
+/// A [`TypedTarget`] that keeps neither the server nor the POA alive.
+#[derive(Clone)]
+pub(crate) struct WeakTypedTarget {
+    server: Weak<Server>,
+    poa: Weak<PoaInner>,
+    id: Arc<[u8]>,
+}
+
+impl WeakTypedTarget {
+    pub(crate) fn upgrade(&self) -> Option<TypedTarget> {
+        Some(TypedTarget {
+            server: self.server.upgrade()?,
+            poa: self.poa.upgrade()?,
+            id: Arc::clone(&self.id),
+        })
+    }
+}
+
 impl Server {
     /// Opens the endpoints of `orb` and creates the RootPOA.
     /// `root_components` are the IOR interceptors' components of the
@@ -1663,6 +1700,73 @@ impl Server {
             Upcall::System(e) => Direct::System(e),
             Upcall::Forward(to) => Direct::Forward(to),
         })
+    }
+
+    /// Runs `operation` on the servant of `key` in this ORB with the
+    /// arguments and results of the generated Rust types in `call`
+    /// ([`Servant::call_typed`], docs/typed-local-calls.md). `Ok(false)`
+    /// when the call is to go the usual way: not the #209 shortcut's
+    /// conditions (no server interceptors, ORB_CTRL_MODEL, an active
+    /// manager), the object not in its POA's active object map, or a
+    /// servant that does not take the record.
+    /// The POA and ObjectId of `key` for [`call_typed`](Self::call_typed),
+    /// kept by the reference between calls; `None` when no POA of this
+    /// server has the key (no adapter activator is called here: user code
+    /// that the usual path runs).
+    pub(crate) fn typed_target(self: &Arc<Self>, key: &[u8]) -> Option<TypedTarget> {
+        let (poa, id) = self.find(key, None).ok()?;
+        Some(TypedTarget {
+            server: Arc::clone(self),
+            poa,
+            id: Arc::from(id),
+        })
+    }
+
+    /// `orb` is the ORB of this server (the one that found it), its
+    /// interceptors already checked.
+    pub(crate) fn call_typed(
+        self: &Arc<Self>,
+        orb: &Orb,
+        poa: &Arc<PoaInner>,
+        id: &Arc<[u8]>,
+        operation: &str,
+        call: &mut dyn std::any::Any,
+    ) -> Result<bool, SystemException> {
+        if self.is_shutting_down() {
+            return Ok(false);
+        }
+        if poa.policies().thread != ThreadPolicy::OrbCtrl || !poa.manager.inner.is_active() {
+            return Ok(false);
+        }
+        let _ticket = self.ticket(None);
+        let _poa_activity = poa.activity().enter();
+        let _manager_activity = poa.manager.inner.activity().enter();
+        let Some(resolved) = poa.resolve_active(self, id) else {
+            return Ok(false);
+        };
+        let adapter = Poa {
+            orb: orb.clone(),
+            inner: Arc::clone(poa),
+        };
+        let result = {
+            let _upcall = UpcallGuard::enter();
+            let _current = CurrentGuard::enter(&adapter, Arc::clone(id), &resolved.servant);
+            panic::catch_unwind(AssertUnwindSafe(|| {
+                resolved.servant.call_typed(operation, call)
+            }))
+        };
+        resolved.finish(&adapter, id, operation);
+        match result {
+            Ok(result) => result,
+            Err(_) => {
+                trace::warning!("servant panicked in {operation:?}");
+                Err(SystemException::new(
+                    SystemExceptionKind::UNKNOWN,
+                    0,
+                    CompletionStatus::Maybe,
+                ))
+            }
+        }
     }
 
     fn run_local(self: &Arc<Self>, poa: &Arc<PoaInner>, id: Vec<u8>, request: Incoming) {

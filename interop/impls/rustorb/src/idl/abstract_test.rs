@@ -2,9 +2,24 @@
 //
 // This file is not covered by the license of rustorb-idl.
 
-const _: () = ::rustorb_core::idl::GENERATED_CODE_VERSION_1;
+const _: () = ::rustorb_core::idl::GENERATED_CODE_VERSION_2;
 
 pub mod abstract_test {
+    /// The arguments and result of `Named::name` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __NamedNameCall {
+        pub(crate) ret: Option<Result<::std::string::String, ::rustorb_core::SystemException>>,
+    }
+
     /// The IDL abstract interface `AbstractTest::Named`.
     ///
     /// An object reference, or a value of a valuetype that supports it.
@@ -216,6 +231,18 @@ pub mod abstract_test {
         /// `age`.
         #[allow(clippy::type_complexity)]
         pub fn age(&self) -> Result<i32, ::rustorb_core::SystemException> {
+            let mut call = __PersonAgeCall { ret: None };
+            if self.0.call_typed("age", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
             let request = self.0.request("age");
             let reply = request
                 .invoke()
@@ -243,6 +270,18 @@ pub mod abstract_test {
         /// `name`.
         #[allow(clippy::type_complexity)]
         pub fn name(&self) -> Result<::std::string::String, ::rustorb_core::SystemException> {
+            let mut call = __NamedNameCall { ret: None };
+            if self.0.call_typed("name", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
             let request = self.0.request("name");
             let reply = request
                 .invoke()
@@ -268,6 +307,21 @@ pub mod abstract_test {
                 <::rustorb_core::idl::String as ::rustorb_core::idl::IdlType>::read(&mut input)?;
             Ok(ret)
         }
+    }
+
+    /// The arguments and result of `Person::age` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __PersonAgeCall {
+        pub(crate) ret: Option<Result<i32, ::rustorb_core::SystemException>>,
     }
 
     impl ::rustorb_core::idl::IdlType for Person {
@@ -382,6 +436,31 @@ pub mod abstract_test {
                     Ok(())
                 }
                 _ => Err(::rustorb_core::idl::unknown_operation()),
+            }
+        }
+
+        #[allow(unused_variables)]
+        fn call_typed(
+            &self,
+            operation: &str,
+            call: &mut dyn ::std::any::Any,
+        ) -> Result<bool, ::rustorb_core::SystemException> {
+            match operation {
+                "age" => {
+                    let Some(call) = call.downcast_mut::<__PersonAgeCall>() else {
+                        return Ok(false);
+                    };
+                    call.ret = Some(self.0.age());
+                    Ok(true)
+                }
+                "name" => {
+                    let Some(call) = call.downcast_mut::<__NamedNameCall>() else {
+                        return Ok(false);
+                    };
+                    call.ret = Some(self.0.name());
+                    Ok(true)
+                }
+                _ => Ok(false),
             }
         }
     }
@@ -821,6 +900,21 @@ pub mod abstract_test {
             &self,
             p: &NamedPair,
         ) -> Result<NamedPair, ::rustorb_core::SystemException> {
+            let mut call = __AbstractEchoEchoPairCall {
+                p: p as *const _,
+                ret: None,
+            };
+            if self.0.call_typed("echo_pair", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
             let request = self.0.request("echo_pair").args(|out| {
                 <NamedPair as ::rustorb_core::idl::IdlType>::write(p, out)?;
                 Ok(())
@@ -858,6 +952,21 @@ pub mod abstract_test {
             &self,
             s: &[::std::option::Option<Named>],
         ) -> Result<NamedSeq, ::rustorb_core::SystemException> {
+            let mut call = __AbstractEchoEchoSeqCall {
+                s: s as *const _,
+                ret: None,
+            };
+            if self.0.call_typed("echo_seq", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
             let request = self.0.request("echo_seq").args(|out| {
                 <alias::NamedSeq as ::rustorb_core::idl::IdlType>::write(s, out)?;
                 Ok(())
@@ -895,6 +1004,21 @@ pub mod abstract_test {
             &self,
             name: &str,
         ) -> Result<::std::option::Option<Person>, ::rustorb_core::SystemException> {
+            let mut call = __AbstractEchoMakePersonCall {
+                name: name as *const _,
+                ret: None,
+            };
+            if self.0.call_typed("make_person", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
             let request = self.0.request("make_person").args(|out| {
                 <::rustorb_core::idl::String as ::rustorb_core::idl::IdlType>::write(name, out)?;
                 Ok(())
@@ -932,6 +1056,21 @@ pub mod abstract_test {
             &self,
             a: &::rustorb_core::Any,
         ) -> Result<::rustorb_core::Any, ::rustorb_core::SystemException> {
+            let mut call = __AbstractEchoEchoAnyCall {
+                a: a as *const _,
+                ret: None,
+            };
+            if self.0.call_typed("echo_any", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
             let request = self.0.request("echo_any").args(|out| {
                 <::rustorb_core::idl::Any as ::rustorb_core::idl::IdlType>::write(a, out)?;
                 Ok(())
@@ -978,6 +1117,71 @@ pub mod abstract_test {
             request.send_oneway().await?;
             Ok(())
         }
+    }
+
+    /// The arguments and result of `AbstractEcho::echo_pair` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __AbstractEchoEchoPairCall {
+        pub(crate) p: *const NamedPair,
+        pub(crate) ret: Option<Result<NamedPair, ::rustorb_core::SystemException>>,
+    }
+
+    /// The arguments and result of `AbstractEcho::echo_seq` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __AbstractEchoEchoSeqCall {
+        pub(crate) s: *const [::std::option::Option<Named>],
+        pub(crate) ret: Option<Result<NamedSeq, ::rustorb_core::SystemException>>,
+    }
+
+    /// The arguments and result of `AbstractEcho::make_person` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __AbstractEchoMakePersonCall {
+        pub(crate) name: *const str,
+        pub(crate) ret:
+            Option<Result<::std::option::Option<Person>, ::rustorb_core::SystemException>>,
+    }
+
+    /// The arguments and result of `AbstractEcho::echo_any` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __AbstractEchoEchoAnyCall {
+        pub(crate) a: *const ::rustorb_core::Any,
+        pub(crate) ret: Option<Result<::rustorb_core::Any, ::rustorb_core::SystemException>>,
     }
 
     impl ::rustorb_core::idl::IdlType for AbstractEcho {
@@ -1177,6 +1381,53 @@ pub mod abstract_test {
                     Ok(())
                 }
                 _ => Err(::rustorb_core::idl::unknown_operation()),
+            }
+        }
+
+        #[allow(unused_variables)]
+        fn call_typed(
+            &self,
+            operation: &str,
+            call: &mut dyn ::std::any::Any,
+        ) -> Result<bool, ::rustorb_core::SystemException> {
+            match operation {
+                "echo_pair" => {
+                    let Some(call) = call.downcast_mut::<__AbstractEchoEchoPairCall>() else {
+                        return Ok(false);
+                    };
+                    // SAFETY: the stub's argument, alive while it waits for this call.
+                    let p = unsafe { &*call.p };
+                    call.ret = Some(self.0.echo_pair(p));
+                    Ok(true)
+                }
+                "echo_seq" => {
+                    let Some(call) = call.downcast_mut::<__AbstractEchoEchoSeqCall>() else {
+                        return Ok(false);
+                    };
+                    // SAFETY: the stub's argument, alive while it waits for this call.
+                    let s = unsafe { &*call.s };
+                    call.ret = Some(self.0.echo_seq(s));
+                    Ok(true)
+                }
+                "make_person" => {
+                    let Some(call) = call.downcast_mut::<__AbstractEchoMakePersonCall>() else {
+                        return Ok(false);
+                    };
+                    // SAFETY: the stub's argument, alive while it waits for this call.
+                    let name = unsafe { &*call.name };
+                    call.ret = Some(self.0.make_person(name));
+                    Ok(true)
+                }
+                "echo_any" => {
+                    let Some(call) = call.downcast_mut::<__AbstractEchoEchoAnyCall>() else {
+                        return Ok(false);
+                    };
+                    // SAFETY: the stub's argument, alive while it waits for this call.
+                    let a = unsafe { &*call.a };
+                    call.ret = Some(self.0.echo_any(a));
+                    Ok(true)
+                }
+                _ => Ok(false),
             }
         }
     }

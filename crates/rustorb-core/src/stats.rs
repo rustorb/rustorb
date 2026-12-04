@@ -134,6 +134,9 @@ counters! {
     pool_sleeps,
     /// Server messages written at once by the thread that made them.
     outbox_direct,
+    /// A call ran on a servant of this process with the generated Rust
+    /// types, without CDR (`ObjectRef::call_typed`).
+    local_typed,
     /// Server messages (or their rest) left to the connection's writer
     /// task.
     outbox_queued,

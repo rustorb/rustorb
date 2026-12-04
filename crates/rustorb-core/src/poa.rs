@@ -17,7 +17,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fmt;
 use std::panic::{self, AssertUnwindSafe};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
 use std::thread::{self, ThreadId};
 
@@ -570,6 +570,9 @@ pub(crate) struct ManagerInner {
     /// `get_id`: unique among the managers that exist in the ORB.
     id: String,
     state: Mutex<ManagerState>,
+    /// Whether `state.state` is `Active`, for [`is_active`](Self::is_active)
+    /// without the lock: written with it.
+    active: AtomicBool,
     activity: Arc<Activity>,
     server: Weak<Server>,
     /// The POAs the manager manages.
@@ -619,6 +622,7 @@ impl PoaManager {
                 state: PoaManagerState::Holding,
                 held: VecDeque::new(),
             }),
+            active: AtomicBool::new(false),
             activity: Arc::default(),
             server: Arc::downgrade(server),
             poas: Mutex::default(),
@@ -649,6 +653,7 @@ impl PoaManager {
                 return Err(PoaError::AdapterInactive);
             }
             st.state = PoaManagerState::Active;
+            self.inner.active.store(true, Ordering::Release);
             trace::info!("POA manager active");
             std::mem::take(&mut st.held)
         };
@@ -719,6 +724,9 @@ impl PoaManager {
                 return Err(PoaError::AdapterInactive);
             }
             st.state = state;
+            self.inner
+                .active
+                .store(state == PoaManagerState::Active, Ordering::Release);
             trace::info!("POA manager {state:?}");
             if state == PoaManagerState::Holding {
                 return Ok(());
@@ -832,7 +840,7 @@ impl ManagerInner {
     /// Whether requests run now (a colocated call may then skip
     /// [`dispatch`](Self::dispatch)).
     pub(crate) fn is_active(&self) -> bool {
-        self.state.lock().unwrap().state == PoaManagerState::Active
+        self.active.load(Ordering::Acquire)
     }
 
     /// Whether a `LocateRequest` may answer `OBJECT_HERE`.
@@ -881,6 +889,7 @@ impl ManagerInner {
         let held = {
             let mut st = self.state.lock().unwrap();
             st.state = PoaManagerState::Inactive;
+            self.active.store(false, Ordering::Release);
             std::mem::take(&mut st.held)
         };
         drop(held);
@@ -925,7 +934,7 @@ pub(crate) struct PoaInner {
 struct PoaState {
     destroyed: bool,
     children: FastMap<String, Arc<PoaInner>>,
-    active: FastMap<ObjectId, Arc<dyn Servant>>,
+    active: FastMap<ObjectId, Active>,
     /// The ObjectId of each active servant, by address, for UNIQUE_ID.
     ids: HashMap<usize, ObjectId>,
     next_id: u32,
@@ -936,14 +945,25 @@ struct PoaState {
     incarnating: HashSet<ObjectId>,
     /// Child names whose `unknown_adapter` call is under way.
     activating: HashSet<String>,
-    /// Requests running on each object that was found in the active object
-    /// map or incarnated.
-    running: FastMap<Arc<[u8]>, usize>,
     /// Deactivated objects to etherealize once their last request ends.
     /// Looked up when the last request on an object ends: hashed cheaply
     /// ([`FastMap`]); its keys are objects the application deactivated.
-    deactivated: FastMap<ObjectId, Arc<dyn Servant>>,
+    deactivated: FastMap<ObjectId, (Arc<dyn Servant>, Arc<AtomicUsize>)>,
 }
+
+/// An entry of the active object map.
+#[derive(Clone)]
+struct Active {
+    servant: Arc<dyn Servant>,
+    /// The requests running on the object, counted by [`ObjectGuard`]
+    /// without the POA's lock; with [`GONE`] once the object was
+    /// deactivated while some ran and is to be etherealized after the last.
+    running: Arc<AtomicUsize>,
+}
+
+/// The flag of [`Active::running`] for an object waiting in
+/// `PoaState::deactivated`.
+const GONE: usize = 1 << (usize::BITS - 1);
 
 /// The queue of a SINGLE_THREAD_MODEL POA: at most one of its requests
 /// runs at a time.
@@ -998,7 +1018,9 @@ impl Etherealization {
     pub(crate) fn run(self, orb: &Orb, remaining: Option<bool>) {
         let remaining = remaining.unwrap_or_else(|| {
             let st = self.poa.state.lock().unwrap();
-            st.active.values().any(|s| same_servant(s, &self.servant))
+            st.active
+                .values()
+                .any(|a| same_servant(&a.servant, &self.servant))
         });
         let adapter = Poa {
             orb: orb.clone(),
@@ -1068,24 +1090,30 @@ pub(crate) struct ObjectGuard {
     poa: Arc<PoaInner>,
     server: Weak<Server>,
     id: Arc<[u8]>,
+    /// [`Active::running`] of the object.
+    running: Arc<AtomicUsize>,
 }
 
 impl Drop for ObjectGuard {
     fn drop(&mut self) {
+        // Only the last request on an object deactivated meanwhile goes on.
+        if self.running.fetch_sub(1, Ordering::AcqRel) != GONE | 1 {
+            return;
+        }
         let pending = {
+            // `deactivate_object` set GONE and put the servant in
+            // `deactivated` under this lock: it is there now, unless the
+            // POA was destroyed (its objects etherealized then) or the same
+            // ObjectId was deactivated again meanwhile (a later entry).
             let mut st = self.poa.state.lock().unwrap();
-            let Some(count) = st.running.get_mut(&*self.id) else {
-                return;
-            };
-            *count -= 1;
-            if *count > 0 {
-                return;
-            }
-            st.running.remove(&*self.id);
             if st.destroyed {
                 return;
             }
-            let Some(servant) = st.deactivated.remove(&*self.id) else {
+            match st.deactivated.get(&*self.id) {
+                Some((_, running)) if Arc::ptr_eq(running, &self.running) => {}
+                _ => return,
+            }
+            let Some((servant, _)) = st.deactivated.remove(&*self.id) else {
                 return;
             };
             let Some(ServantManager::Activator(activator)) = st.servant_manager.clone() else {
@@ -1143,7 +1171,12 @@ fn drain(st: &mut PoaState) -> Drained {
     st.ids.clear();
     let mut entries: Vec<_> = std::mem::take(&mut st.active)
         .into_iter()
-        .chain(std::mem::take(&mut st.deactivated))
+        .map(|(id, a)| (id, a.servant))
+        .chain(
+            std::mem::take(&mut st.deactivated)
+                .into_iter()
+                .map(|(id, (servant, _))| (id, servant)),
+        )
         .collect();
     entries.sort_by(|a, b| a.0.cmp(&b.0));
     let activator = match &st.servant_manager {
@@ -1353,8 +1386,8 @@ impl PoaInner {
                 return Err(no_such_object().into());
             }
             if retain {
-                if let Some(servant) = st.active.get(id).cloned() {
-                    return Ok(self.resolved(&mut st, server, id, servant));
+                if let Some(active) = st.active.get(id) {
+                    return Ok(self.resolved(server, Arc::from(id), active));
                 }
             }
             match self.policies.request_processing {
@@ -1402,8 +1435,11 @@ impl PoaInner {
                     if st.destroyed {
                         return Err(no_such_object().into());
                     }
-                    match self.activate(&mut st, id.to_vec(), Arc::clone(&servant)) {
-                        Ok(()) => return Ok(self.resolved(&mut st, server, id, servant)),
+                    match self.activate(&mut st, id.to_vec(), servant) {
+                        Ok(()) => {
+                            let active = &st.active[id];
+                            return Ok(self.resolved(server, Arc::from(id), active));
+                        }
                         // Activated by the application meanwhile.
                         Err(PoaError::ObjectAlreadyActive) => continue,
                         Err(_) => {
@@ -1419,21 +1455,40 @@ impl PoaInner {
         }
     }
 
+    /// [`resolve`](Self::resolve) for an object in the active object map
+    /// only: `None` for any other (no servant manager or default servant
+    /// is asked).
+    pub(crate) fn resolve_active(
+        self: &Arc<Self>,
+        server: &Arc<Server>,
+        id: &Arc<[u8]>,
+    ) -> Option<Resolved> {
+        if self.policies.servant_retention != ServantRetention::Retain {
+            return None;
+        }
+        let st = self.state.lock().unwrap();
+        if st.destroyed {
+            return None;
+        }
+        let active = st.active.get(&**id)?;
+        Some(self.resolved(server, Arc::clone(id), active))
+    }
+
     fn resolved(
         self: &Arc<Self>,
-        st: &mut PoaState,
         server: &Arc<Server>,
-        id: &[u8],
-        servant: Arc<dyn Servant>,
+        id: Arc<[u8]>,
+        active: &Active,
     ) -> Resolved {
-        let id: Arc<[u8]> = Arc::from(id);
-        *st.running.entry(Arc::clone(&id)).or_insert(0) += 1;
+        // Under the POA's lock: `deactivate_object` sees this request.
+        active.running.fetch_add(1, Ordering::AcqRel);
         Resolved {
-            servant,
+            servant: Arc::clone(&active.servant),
             _object: Some(ObjectGuard {
                 poa: Arc::clone(self),
                 server: Arc::downgrade(server),
                 id,
+                running: Arc::clone(&active.running),
             }),
             locator: None,
         }
@@ -1530,7 +1585,13 @@ impl PoaInner {
             trace::IdSummary(&id),
             self.name
         );
-        st.active.insert(id, servant);
+        st.active.insert(
+            id,
+            Active {
+                servant,
+                running: Arc::new(AtomicUsize::new(0)),
+            },
+        );
         Ok(())
     }
 
@@ -1922,7 +1983,8 @@ impl Poa {
         self.check_retain()?;
         let (servant, now) = {
             let mut st = self.state()?;
-            let servant = st.active.remove(id).ok_or(PoaError::ObjectNotActive)?;
+            let Active { servant, running } =
+                st.active.remove(id).ok_or(PoaError::ObjectNotActive)?;
             trace::debug!(
                 "deactivated object {} in POA {:?}",
                 trace::IdSummary(id),
@@ -1934,8 +1996,8 @@ impl Poa {
             }
             match st.servant_manager.clone() {
                 Some(ServantManager::Activator(activator)) => {
-                    if st.running.contains_key(id) {
-                        st.deactivated.insert(id.to_vec(), servant);
+                    if running.fetch_or(GONE, Ordering::AcqRel) > 0 {
+                        st.deactivated.insert(id.to_vec(), (servant, running));
                         (None, None)
                     } else {
                         (None, Some((activator, servant)))
@@ -2022,7 +2084,9 @@ impl Poa {
             return Err(PoaError::WrongPolicy);
         }
         let st = self.state()?;
-        let active = retain.then(|| st.active.get(id).cloned()).flatten();
+        let active = retain
+            .then(|| st.active.get(id).map(|a| Arc::clone(&a.servant)))
+            .flatten();
         active
             .or_else(|| st.default_servant.clone().filter(|_| default_servant))
             .ok_or(PoaError::ObjectNotActive)
@@ -2036,7 +2100,7 @@ impl Poa {
             .state()?
             .active
             .get(id)
-            .cloned()
+            .map(|a| Arc::clone(&a.servant))
             .ok_or(PoaError::ObjectNotActive)?;
         self.reference(id, servant.repository_id())
     }
