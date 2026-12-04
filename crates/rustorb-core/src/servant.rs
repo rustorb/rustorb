@@ -48,6 +48,18 @@ pub trait Servant: Send + Sync {
         input: &mut InStream<'_>,
         reply: &mut ServerReply,
     ) -> Result<(), SystemException>;
+
+    /// Runs `operation` for a caller in the same process, with its
+    /// arguments and results in `call`, a record of the generated Rust
+    /// types instead of CDR ([`ObjectRef::call_typed`](crate::ObjectRef::call_typed),
+    /// docs/typed-local-calls.md). Returns `Ok(false)` without running
+    /// anything when the servant does not take such a record: the default,
+    /// and a record of a type it does not know. The call then goes the
+    /// usual way.
+    fn call_typed(&self, operation: &str, call: &mut dyn Any) -> Result<bool, SystemException> {
+        let _ = (operation, call);
+        Ok(false)
+    }
 }
 
 /// What a servant manager raises instead of providing a servant.

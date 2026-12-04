@@ -1419,6 +1419,25 @@ impl PoaInner {
         }
     }
 
+    /// [`resolve`](Self::resolve) for an object in the active object map
+    /// only: `None` for any other (no servant manager or default servant
+    /// is asked).
+    pub(crate) fn resolve_active(
+        self: &Arc<Self>,
+        server: &Arc<Server>,
+        id: &[u8],
+    ) -> Option<Resolved> {
+        if self.policies.servant_retention != ServantRetention::Retain {
+            return None;
+        }
+        let mut st = self.state.lock().unwrap();
+        if st.destroyed {
+            return None;
+        }
+        let servant = st.active.get(id).cloned()?;
+        Some(self.resolved(&mut st, server, id, servant))
+    }
+
     fn resolved(
         self: &Arc<Self>,
         st: &mut PoaState,

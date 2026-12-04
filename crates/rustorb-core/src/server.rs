@@ -1665,6 +1665,67 @@ impl Server {
         })
     }
 
+    /// Runs `operation` on the servant of `key` in this ORB with the
+    /// arguments and results of the generated Rust types in `call`
+    /// ([`Servant::call_typed`], docs/typed-local-calls.md). `Ok(false)`
+    /// when the call is to go the usual way: not the #209 shortcut's
+    /// conditions (no server interceptors, ORB_CTRL_MODEL, an active
+    /// manager), the object not in its POA's active object map, or a
+    /// servant that does not take the record.
+    pub(crate) fn call_typed(
+        self: &Arc<Self>,
+        key: &[u8],
+        operation: &str,
+        call: &mut dyn std::any::Any,
+    ) -> Result<bool, SystemException> {
+        if self.is_shutting_down() {
+            return Ok(false);
+        }
+        let Some(orb) = self.orb() else {
+            return Ok(false);
+        };
+        if orb.interceptors().is_some() {
+            return Ok(false);
+        }
+        // No adapter activator here: user code that the usual path runs.
+        let Ok((poa, id)) = self.find(key, None) else {
+            return Ok(false);
+        };
+        if poa.policies().thread != ThreadPolicy::OrbCtrl || !poa.manager.inner.is_active() {
+            return Ok(false);
+        }
+        let _ticket = self.ticket(None);
+        let _poa_activity = poa.activity().enter();
+        let _manager_activity = poa.manager.inner.activity().enter();
+        let Some(resolved) = poa.resolve_active(self, &id) else {
+            return Ok(false);
+        };
+        let adapter = Poa {
+            orb: orb.clone(),
+            inner: Arc::clone(&poa),
+        };
+        let result = {
+            let _upcall = UpcallGuard::enter();
+            let _current =
+                CurrentGuard::enter(&adapter, resolved.object_id(&id), &resolved.servant);
+            panic::catch_unwind(AssertUnwindSafe(|| {
+                resolved.servant.call_typed(operation, call)
+            }))
+        };
+        resolved.finish(&adapter, &id, operation);
+        match result {
+            Ok(result) => result,
+            Err(_) => {
+                trace::warning!("servant panicked in {operation:?}");
+                Err(SystemException::new(
+                    SystemExceptionKind::UNKNOWN,
+                    0,
+                    CompletionStatus::Maybe,
+                ))
+            }
+        }
+    }
+
     fn run_local(self: &Arc<Self>, poa: &Arc<PoaInner>, id: Vec<u8>, request: Incoming) {
         match poa.policies().thread {
             ThreadPolicy::OrbCtrl => self.upcall(poa, &id, request),

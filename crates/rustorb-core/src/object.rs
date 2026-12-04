@@ -329,6 +329,38 @@ impl ObjectRef {
         }
     }
 
+    /// Calls `operation` on a servant in this process with its arguments
+    /// and results in `call`, a record of the generated Rust types, without
+    /// CDR (docs/typed-local-calls.md). For generated stubs: they try this
+    /// first and make the usual request when it returns `Ok(false)` (the
+    /// object is not in this process, interceptors are registered, the POA
+    /// or its manager does not let the call run at once on this thread, or
+    /// the servant does not take the record). `Err` is an exception the
+    /// servant raised.
+    #[doc(hidden)]
+    pub fn call_typed(
+        &self,
+        operation: &str,
+        call: &mut dyn std::any::Any,
+    ) -> Result<bool, SystemException> {
+        if self.orb.check_running().is_err() || self.orb.interceptors().is_some() {
+            return Ok(false);
+        }
+        let ior = self.current_target();
+        let targets = self.targets(&ior);
+        let Some(ep) = targets.first() else {
+            return Ok(false);
+        };
+        let Some(server) = self.orb.local_server(&ep.host, ep.port, ep.transport) else {
+            return Ok(false);
+        };
+        let done = server.call_typed(&ep.object_key, operation, call)?;
+        if done {
+            stats::count(Counter::local_typed);
+        }
+        Ok(done)
+    }
+
     fn current_target(&self) -> Arc<Ior> {
         match &*self.forward.lock().unwrap() {
             Some(ior) => Arc::clone(ior),

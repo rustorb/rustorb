@@ -43,6 +43,12 @@ path = "src/bench.rs"
 name = "rustorb-naming-check"
 path = "src/naming_check.rs"
 
+[features]
+# rustorb-bench with mimalloc as the global allocator, to measure what the
+# allocator costs (docs/omniorb-comparison.md). Off by default.
+mimalloc = ["dep:mimalloc"]
+
 [dependencies]
+mimalloc = { version = "0.1", optional = true, default-features = false }
 rustorb-core.workspace = true
 rustorb-naming.workspace = true
