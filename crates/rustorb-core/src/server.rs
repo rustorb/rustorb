@@ -24,7 +24,7 @@ use std::hash::{BuildHasher, Hasher};
 use std::io;
 use std::net::SocketAddr;
 use std::panic::{self, AssertUnwindSafe};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, Weak, mpsc as std_mpsc};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -753,9 +753,10 @@ impl Server {
         let conn = Arc::new(ServerConn {
             inbound,
             out: Out::Client(Arc::downgrade(client), handle),
-            code_sets: Mutex::new(None),
+            code_sets: OnceLock::new(),
             requests: Mutex::default(),
-            version: Mutex::new(Version::V1_2),
+            cancelled: AtomicUsize::new(0),
+            version: AtomicVersion::new(Version::V1_2),
             permits: Arc::new(Semaphore::new(self.max_requests)),
             writer: Mutex::new(None),
             max_message_size: self.max_message_size,
@@ -1751,7 +1752,7 @@ impl Server {
         if let Some(client) = conn.bidir.get() {
             client.leave_pool();
         }
-        let version = *conn.version.lock().unwrap();
+        let version = conn.version.get();
         if let Ok(msg) = MessageEncoder::close_connection(version, self.order) {
             conn.close(msg);
         }
@@ -1851,7 +1852,7 @@ impl Server {
             .collect();
         let mut writers = Vec::new();
         for conn in conns {
-            let version = *conn.version.lock().unwrap();
+            let version = conn.version.get();
             if let Ok(msg) = MessageEncoder::close_connection(version, self.order) {
                 conn.close(msg);
             }
@@ -2209,11 +2210,14 @@ pub(crate) struct ServerConn {
     inbound: Arc<Inbound>,
     out: Out,
     /// The code sets of the first request with a code set context.
-    code_sets: Mutex<Option<CodeSets>>,
+    code_sets: OnceLock<CodeSets>,
     requests: Mutex<Requests>,
+    /// The size of `requests.cancelled`, so that a request needs no lock
+    /// to find it was not cancelled (almost none is).
+    cancelled: AtomicUsize,
     /// The GIOP version of the last message received, used for
     /// `CloseConnection`.
-    version: Mutex<Version>,
+    version: AtomicVersion,
     permits: Arc<Semaphore>,
     writer: Mutex<Option<JoinHandle<()>>>,
     /// Largest reply sent (`OrbOptions::max_message_size`).
@@ -2277,7 +2281,7 @@ impl ServerConn {
     }
 
     fn saw_version(&self, version: Version) {
-        *self.version.lock().unwrap() = version;
+        self.version.set(version);
     }
 
     /// The code sets for a request: fixed by the first code set context of
@@ -2286,16 +2290,16 @@ impl ServerConn {
         if version < Version::V1_1 {
             return CodeSets::DEFAULT;
         }
-        let mut fixed = self.code_sets.lock().unwrap();
-        if fixed.is_none() {
-            if let Some(Ok(cs)) = CodeSetContext::find(contexts) {
-                *fixed = Some(CodeSets {
-                    char_data: cs.char_data,
-                    wchar_data: (cs.wchar_data != 0).then_some(cs.wchar_data),
-                });
-            }
+        if let Some(fixed) = self.code_sets.get() {
+            return *fixed;
         }
-        fixed.unwrap_or(CodeSets::DEFAULT)
+        match CodeSetContext::find(contexts) {
+            Some(Ok(cs)) => *self.code_sets.get_or_init(|| CodeSets {
+                char_data: cs.char_data,
+                wchar_data: (cs.wchar_data != 0).then_some(cs.wchar_data),
+            }),
+            _ => CodeSets::DEFAULT,
+        }
     }
 
     /// Admits a request, unless the connection is closing and the client
@@ -2363,12 +2367,15 @@ impl ServerConn {
 
     fn cancel(&self, request_id: u32) {
         let mut requests = self.requests.lock().unwrap();
-        if requests.pending.contains(&request_id) {
-            requests.cancelled.insert(request_id);
+        if requests.pending.contains(&request_id) && requests.cancelled.insert(request_id) {
+            self.cancelled.fetch_add(1, Ordering::Release);
         }
     }
 
     fn is_cancelled(&self, request_id: u32) -> bool {
+        if self.cancelled.load(Ordering::Acquire) == 0 {
+            return false;
+        }
         self.requests
             .lock()
             .unwrap()
@@ -2381,7 +2388,11 @@ impl ServerConn {
         self.last_used.touch();
         let mut requests = self.requests.lock().unwrap();
         requests.pending.remove(&request_id);
-        requests.cancelled.remove(&request_id)
+        let cancelled = requests.cancelled.remove(&request_id);
+        if cancelled {
+            self.cancelled.fetch_sub(1, Ordering::Release);
+        }
+        cancelled
     }
 }
 
@@ -2729,9 +2740,10 @@ async fn serve(
             server.spin_wait,
         )),
         out: Out::Box(Arc::clone(&out)),
-        code_sets: Mutex::new(None),
+        code_sets: OnceLock::new(),
         requests: Mutex::default(),
-        version: Mutex::new(Version::V1_0),
+        cancelled: AtomicUsize::new(0),
+        version: AtomicVersion::new(Version::V1_0),
         permits: Arc::new(Semaphore::new(server.max_requests)),
         writer: Mutex::new(None),
         max_message_size: server.max_message_size,
@@ -2925,5 +2937,32 @@ async fn read_loop(server: &Arc<Server>, conn: &Arc<ServerConn>) -> Result<Ended
                 return Err(version);
             }
         }
+    }
+}
+
+/// The GIOP version of the last message of a connection, read and written
+/// without a lock (one write per message).
+#[derive(Debug)]
+struct AtomicVersion(std::sync::atomic::AtomicU16);
+
+impl AtomicVersion {
+    fn new(version: Version) -> AtomicVersion {
+        AtomicVersion(std::sync::atomic::AtomicU16::new(Self::pack(version)))
+    }
+
+    fn pack(version: Version) -> u16 {
+        u16::from(version.major) << 8 | u16::from(version.minor)
+    }
+
+    fn get(&self) -> Version {
+        let v = self.0.load(Ordering::Relaxed);
+        Version {
+            major: (v >> 8) as u8,
+            minor: v as u8,
+        }
+    }
+
+    fn set(&self, version: Version) {
+        self.0.store(Self::pack(version), Ordering::Relaxed);
     }
 }

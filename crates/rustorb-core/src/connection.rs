@@ -303,7 +303,7 @@ pub(crate) struct Connection {
     next_request_id: AtomicU32,
     /// The code sets of the first request with a code set context; `None`
     /// until one was sent.
-    code_sets: Mutex<Option<CodeSets>>,
+    code_sets: OnceLock<CodeSets>,
     /// The code set context of the requests, made once: the code sets
     /// are fixed for the connection.
     code_set_context: OnceLock<(CodeSets, ByteOrder, ServiceContext)>,
@@ -382,7 +382,7 @@ impl Connection {
             // The side that opened a connection uses even request ids,
             // the other side odd ones (GIOP 1.2, bidirectional GIOP).
             next_request_id: AtomicU32::new(0),
-            code_sets: Mutex::new(None),
+            code_sets: OnceLock::new(),
             code_set_context: OnceLock::new(),
             closing: AtomicBool::new(false),
             last_used: Stamp::new(),
@@ -417,7 +417,7 @@ impl Connection {
                 closed: None,
             }),
             next_request_id: AtomicU32::new(1),
-            code_sets: Mutex::new(None),
+            code_sets: OnceLock::new(),
             code_set_context: OnceLock::new(),
             closing: AtomicBool::new(false),
             last_used: Stamp::new(),
@@ -493,13 +493,13 @@ impl Connection {
 
     /// The code sets already announced on this connection, if any.
     pub(crate) fn code_sets(&self) -> Option<CodeSets> {
-        *self.code_sets.lock().unwrap()
+        self.code_sets.get().copied()
     }
 
     /// Fixes the code sets of the connection to `proposed` unless an
     /// earlier request fixed them, and returns the ones in force.
     pub(crate) fn claim_code_sets(&self, proposed: CodeSets) -> CodeSets {
-        *self.code_sets.lock().unwrap().get_or_insert(proposed)
+        *self.code_sets.get_or_init(|| proposed)
     }
 
     /// The code set context announcing `cs` in byte order `order`.
