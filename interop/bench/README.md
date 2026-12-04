@@ -44,6 +44,9 @@ interop/bench/run-bench.py --quick --stats --out /tmp/after
 interop/bench/compare-bench.py /tmp/before /tmp/after --counters
 ```
 
+`--rustorb-args "-ORBspinWait 20"` passes more ORB_init arguments to the
+rustorb implementations only (omniORB rejects options it does not know).
+
 `percall.py` (Linux, `perf`) counts the user-space and kernel instructions
 and cycles per call of the client and the server, for `ping` and `oneway`.
 Instructions per call vary by about 0.1% between runs, against 5–10% for

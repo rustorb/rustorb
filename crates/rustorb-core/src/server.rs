@@ -109,6 +109,8 @@ pub(crate) struct Server {
     fixed_port: bool,
     order: ByteOrder,
     max_message_size: usize,
+    /// [`crate::OrbOptions::spin_wait`].
+    spin_wait: Duration,
     fragment_size: usize,
     max_requests: usize,
     /// [`crate::OrbOptions::follow_linger`] and [`crate::OrbOptions::follow_limit`].
@@ -333,6 +335,7 @@ impl Server {
                 .any(|ep| ep.port != 0),
             order: options.byte_order,
             max_message_size: options.max_message_size,
+            spin_wait: options.spin_wait,
             fragment_size: options.fragment_size,
             max_requests: options.max_requests_per_connection.max(1),
             follow_linger: options.follow_linger,
@@ -2719,7 +2722,12 @@ async fn serve(
     };
     let out = Arc::new(Outbox::new(writer, session.clone(), peer.0));
     let conn = Arc::new(ServerConn {
-        inbound: Arc::new(Inbound::new(reader, session, server.max_message_size)),
+        inbound: Arc::new(Inbound::new(
+            reader,
+            session,
+            server.max_message_size,
+            server.spin_wait,
+        )),
         out: Out::Box(Arc::clone(&out)),
         code_sets: Mutex::new(None),
         requests: Mutex::default(),
