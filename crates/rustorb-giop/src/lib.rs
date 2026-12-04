@@ -43,7 +43,7 @@ pub use message::{
     AddressingDisposition, Body, CancelRequestHeader, CompletionStatus, FragmentHeader,
     LocateReplyHeader, LocateRequestHeader, LocateStatus, Message, ReplyHeader, ReplyStatus,
     RequestHeader, RequestParts, SystemExceptionBody, TargetAddress, TargetRef, decode_message,
-    response_flags,
+    decode_shared, response_flags,
 };
 pub use service_context::{
     BiDirIiopServiceContext, CodeSetContext, ListenPoint, ServiceContext, code_set, service_id,

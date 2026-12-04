@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
-use rustorb_giop::{FragmentAssembler, Message, MessageHeader, Version};
+use rustorb_giop::{FragmentAssembler, Message, MessageHeader, MsgType, Version};
 use tokio::sync::Notify;
 
 use crate::sock::ReadHalf;
@@ -66,12 +66,33 @@ pub(crate) enum ReadError {
 /// there now.
 type ReadFn<'a> = dyn FnMut(&mut [MaybeUninit<u8>]) -> io::Result<usize> + 'a;
 
+/// A whole message taken from a [`MessageReader`].
+#[derive(Debug)]
+enum Taken {
+    /// In the read-ahead, which it shares with others: `range` of it.
+    Shared(Arc<Vec<u8>>, std::ops::Range<usize>),
+    /// In a buffer of its own (a message larger than the read-ahead).
+    Own(Vec<u8>),
+}
+
+impl Taken {
+    fn bytes(&self) -> &[u8] {
+        match self {
+            Taken::Shared(buf, range) => &buf[range.clone()],
+            Taken::Own(msg) => msg,
+        }
+    }
+}
+
 /// Cuts a stream into whole messages without waiting: what has arrived is
 /// kept until the rest of the message does.
 #[derive(Debug)]
 struct MessageReader {
-    /// Read-ahead; the bytes not taken yet are `buf[start..]`.
-    buf: Vec<u8>,
+    /// Read-ahead; the bytes not taken yet are `buf[start..]`. Messages
+    /// taken from it share it ([`Taken::Shared`]); it is read into again
+    /// once none of them is left, else a new one takes the bytes not
+    /// taken ([`buf_mut`](Self::buf_mut)).
+    buf: Arc<Vec<u8>>,
     start: usize,
     /// A message larger than the read-ahead, read straight into its own
     /// buffer: its header and the bytes so far.
@@ -82,7 +103,7 @@ struct MessageReader {
 impl MessageReader {
     fn new(max_message_size: usize) -> MessageReader {
         MessageReader {
-            buf: Vec::with_capacity(READ_AHEAD),
+            buf: Arc::new(Vec::with_capacity(READ_AHEAD)),
             start: 0,
             large: None,
             max_message_size,
@@ -113,15 +134,28 @@ impl MessageReader {
         self.start < self.buf.len() || self.large.is_some()
     }
 
-    /// The next whole message, header included, in a buffer of its own
-    /// (not zeroed first). `Ok(None)` when `read` has nothing more now.
-    /// With `defer_large`, a message larger than the read-ahead is left
-    /// for later ([`starts_large`](Self::starts_large) tells).
+    /// The read-ahead, to read into: a new one with the bytes not taken
+    /// yet if messages taken from this one are still around.
+    fn buf_mut(&mut self) -> &mut Vec<u8> {
+        if Arc::get_mut(&mut self.buf).is_none() {
+            let mut fresh = Vec::with_capacity(READ_AHEAD.max(self.buf.len() - self.start));
+            fresh.extend_from_slice(&self.buf[self.start..]);
+            self.buf = Arc::new(fresh);
+            self.start = 0;
+        }
+        Arc::get_mut(&mut self.buf).expect("not shared")
+    }
+
+    /// The next whole message, header included: in the read-ahead, or in
+    /// a buffer of its own (not zeroed first) if larger. `Ok(None)` when
+    /// `read` has nothing more now. With `defer_large`, a message larger
+    /// than the read-ahead is left for later
+    /// ([`starts_large`](Self::starts_large) tells).
     fn next(
         &mut self,
         read: &mut ReadFn<'_>,
         defer_large: bool,
-    ) -> Result<Option<(MessageHeader, Vec<u8>)>, ReadError> {
+    ) -> Result<Option<(MessageHeader, Taken)>, ReadError> {
         loop {
             if let Some((header, msg)) = &mut self.large {
                 let total = header.total_len();
@@ -141,7 +175,10 @@ impl MessageReader {
                         Err(e) => return Err(ReadError::Truncated(e)),
                     }
                 }
-                return Ok(self.large.take());
+                return Ok(self
+                    .large
+                    .take()
+                    .map(|(header, msg)| (header, Taken::Own(msg))));
             }
             let buffered = &self.buf[self.start..];
             if buffered.len() >= MessageHeader::SIZE {
@@ -152,9 +189,9 @@ impl MessageReader {
                     return Err(ReadError::TooLarge(total, header.version));
                 }
                 if buffered.len() >= total {
-                    let msg = buffered[..total].to_vec();
+                    let range = self.start..self.start + total;
                     self.start += total;
-                    return Ok(Some((header, msg)));
+                    return Ok(Some((header, Taken::Shared(Arc::clone(&self.buf), range))));
                 }
                 if total > READ_AHEAD {
                     if defer_large {
@@ -178,16 +215,18 @@ impl MessageReader {
     /// Reads what `read` has into the read-ahead. `Ok(false)` when it had
     /// nothing.
     fn fill(&mut self, read: &mut ReadFn<'_>) -> Result<bool, ReadError> {
-        if self.start == self.buf.len() {
-            self.buf.clear();
+        self.buf_mut();
+        let buf = Arc::get_mut(&mut self.buf).expect("not shared");
+        if self.start == buf.len() {
+            buf.clear();
             self.start = 0;
-        } else if self.buf.len() == self.buf.capacity() {
-            self.buf.drain(..self.start);
+        } else if buf.len() == buf.capacity() {
+            buf.drain(..self.start);
             self.start = 0;
         }
-        let at_boundary = self.start == self.buf.len();
+        let at_boundary = self.start == buf.len();
         loop {
-            match read(self.buf.spare_capacity_mut()) {
+            match read(buf.spare_capacity_mut()) {
                 Ok(0) => {
                     let eof = io::Error::from(io::ErrorKind::UnexpectedEof);
                     return Err(if at_boundary {
@@ -199,7 +238,7 @@ impl MessageReader {
                 Ok(n) => {
                     // SAFETY: `read` initialised the first `n` bytes of the
                     // spare capacity.
-                    unsafe { self.buf.set_len(self.buf.len() + n) };
+                    unsafe { buf.set_len(buf.len() + n) };
                     return Ok(true);
                 }
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
@@ -266,13 +305,29 @@ impl ReadSide {
             let Some((header, msg)) = next? else {
                 return Ok(None);
             };
+            let bytes = msg.bytes();
             trace::trace!(
                 "received {} from {}",
-                trace::MessageSummary(&msg, msg.len()),
+                trace::MessageSummary(bytes, bytes.len()),
                 PeerAddr(self.peer)
             );
             let version = header.version;
             let malformed = |e: rustorb_giop::Error| ReadError::Malformed(version, e.to_string());
+            // A whole message is decoded where it was read, without a copy;
+            // fragments go to the assembler.
+            let msg = match msg {
+                Taken::Shared(buf, range)
+                    if header.msg_type != MsgType::Fragment
+                        && !header.more_fragments
+                        && !self.assembler.has_pending() =>
+                {
+                    let (_, message) =
+                        rustorb_giop::decode_shared(&buf, range).map_err(malformed)?;
+                    return Ok(Some((version, message)));
+                }
+                Taken::Shared(buf, range) => buf[range].to_vec(),
+                Taken::Own(msg) => msg,
+            };
             let Some(whole) = self.assembler.push_owned(msg).map_err(malformed)? else {
                 continue;
             };
@@ -329,6 +384,8 @@ pub(crate) enum FirstRead {
 
 /// What [`Inbound::read_here`] got.
 #[derive(Debug)]
+// Boxing the message would cost an allocation per message.
+#[allow(clippy::large_enum_variant)]
 pub(crate) enum Here {
     /// A whole message; the thread still holds the reading.
     Message(Version, Message),

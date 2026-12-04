@@ -335,6 +335,9 @@ pub struct FragmentHeader {
 pub struct Body {
     buf: Arc<Vec<u8>>,
     start: usize,
+    /// Where the body ends in `buf`: the end of the message, which need
+    /// not be the end of the buffer ([`decode_shared`]).
+    end: usize,
     offset: usize,
     segments: Vec<Segment>,
     byte_order: ByteOrder,
@@ -355,10 +358,11 @@ impl Eq for Body {}
 
 impl Body {
     fn new(dec: &Decoder<'_>, src: &Source<'_>) -> Body {
-        let start = src.buf.len() - dec.remaining();
+        let start = src.end - dec.remaining();
         Body {
             buf: Arc::clone(src.buf),
             start,
+            end: src.end,
             offset: dec.position(),
             segments: src
                 .segments
@@ -381,6 +385,7 @@ impl Body {
     /// alignment).
     pub fn from_vec(bytes: Vec<u8>, offset: usize, order: ByteOrder, encoding: Encoding) -> Body {
         Body {
+            end: bytes.len(),
             buf: Arc::new(bytes),
             start: 0,
             offset,
@@ -392,7 +397,7 @@ impl Body {
 
     /// The body bytes.
     pub fn as_bytes(&self) -> &[u8] {
-        &self.buf[self.start..]
+        &self.buf[self.start..self.end]
     }
 
     /// Offset of the first body byte from the start of the message.
@@ -430,6 +435,8 @@ impl Body {
 /// The message a body is decoded from: its bytes and alignment segments.
 struct Source<'a> {
     buf: &'a Arc<Vec<u8>>,
+    /// Where the message ends in `buf`.
+    end: usize,
     segments: &'a [Segment],
 }
 
@@ -507,21 +514,49 @@ pub(crate) fn decode_segmented(
     buf: &Arc<Vec<u8>>,
     segments: &[Segment],
 ) -> Result<(MessageHeader, Message)> {
-    let header = MessageHeader::parse(buf)?;
+    decode_range(buf, 0..buf.len(), segments)
+}
+
+/// Decodes the whole message (not a fragment, and with no more fragments
+/// to come) that is `range` of `buf`; its body shares `buf`, which is not
+/// copied. For messages read into a buffer that holds more than one: the
+/// result is that of [`decode_message`] on `&buf[range]`.
+pub fn decode_shared(
+    buf: &Arc<Vec<u8>>,
+    range: std::ops::Range<usize>,
+) -> Result<(MessageHeader, Message)> {
+    let header = MessageHeader::parse(&buf[range.clone()])?;
+    if header.msg_type == MsgType::Fragment || header.more_fragments {
+        return Err(Error::NotWhole);
+    }
+    decode_range(buf, range, &[])
+}
+
+fn decode_range(
+    buf: &Arc<Vec<u8>>,
+    range: std::ops::Range<usize>,
+    segments: &[Segment],
+) -> Result<(MessageHeader, Message)> {
+    let msg = &buf[range.clone()];
+    let header = MessageHeader::parse(msg)?;
     let expected = header.total_len();
-    if buf.len() < expected {
+    if msg.len() < expected {
         return Err(Error::Truncated {
             expected,
-            actual: buf.len(),
+            actual: msg.len(),
         });
     }
-    if buf.len() > expected {
-        return Err(Error::TrailingBytes(buf.len() - expected));
+    if msg.len() > expected {
+        return Err(Error::TrailingBytes(msg.len() - expected));
     }
-    let mut dec = Decoder::new(buf, header.byte_order, header.version.cdr_version());
+    let mut dec = Decoder::new(msg, header.byte_order, header.version.cdr_version());
     dec.set_segments(segments);
     dec.skip(MessageHeader::SIZE)?;
-    let src = Source { buf, segments };
+    let src = Source {
+        buf,
+        end: range.end,
+        segments,
+    };
     let message = decode_body(&header, &mut dec, &src)?;
     Ok((header, message))
 }
