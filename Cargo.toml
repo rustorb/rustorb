@@ -30,6 +30,16 @@ rustorb-core = { path = "crates/rustorb-core", version = "0.8.0" }
 rustorb-naming = { path = "crates/rustorb-naming", version = "0.8.0" }
 tokio = { version = "1.53.3", default-features = false }
 
+# Release builds of this workspace (the benchmarks, rustorb-ffi and the
+# bindings built on it, rustorbpy) inline across the crates: a call goes
+# through rustorb-cdr, rustorb-giop and rustorb-core, and without it the
+# encoder's and decoder's small functions stay calls. 11–15% fewer
+# instructions per call (docs/perf-plan.md, "1 回あたりの命令数"). Crates
+# that depend on rustorb choose their own profile.
+[profile.release]
+lto = "fat"
+codegen-units = 1
+
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
 missing_debug_implementations = "warn"

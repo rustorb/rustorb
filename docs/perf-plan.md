@@ -223,6 +223,8 @@ cargo bench -p rustorb-core --bench throughput -- --baseline before 'orb/'
 | rustorb、oneway | 5,073 ／ 16,657 | 8,668 ／ 8,386 | 21,983 | 18,222 |
 | omniORB C++、oneway | 1,683 ／ 15,273 | 3,310 ／ 13,103 | 16,795 | 22,444 |
 
+LTO（ワークスペースの release を `lto = "fat"`・`codegen-units = 1`）と rustorb-cdr の小さな関数の `#[inline]` の後（同じマシン、3 回の中央値）：rustorb の ping はクライアント 7,521・サーバー 8,285 命令（−13%・−12%）、oneway はクライアント 4,262 命令（−16%）。`#[inline]` だけ（LTO なし）ではクライアント −3%。
+
 ### Linux の実機でのプロファイル（#226 の後）
 
 #226 の測り直しの後、Linux の実機（i7-8700K、Ubuntu 26.04、main 911150d）で、TCP の ping と oneway の 1 回あたりを `perf stat`（ユーザーとカーネルのサイクル・命令）、`strace -c`、`perf record` で見た。omniORB は外から見られるもの（`perf stat` の合計、システムコール）だけを見て、中のシンボルは見ていない（[clean-room 方針](clean-room-policy.md)）。`perf stat` を付けると両方とも遅くなる（ping は rustorb 29 µs、omniORB C++ 22 µs）ので、比べるのは比だけ。

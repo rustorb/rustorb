@@ -42,6 +42,7 @@ macro_rules! write_number {
     ($(#[$doc:meta] $name:ident: $ty:ty;)*) => {
         $(
             #[$doc]
+            #[inline]
             pub fn $name(&mut self, value: $ty) {
                 self.align(size_of::<$ty>());
                 match self.order {
@@ -55,11 +56,13 @@ macro_rules! write_number {
 
 impl Encoder {
     /// Creates an encoder whose first byte is at stream offset 0.
+    #[inline]
     pub fn new(order: ByteOrder, encoding: Encoding) -> Encoder {
         Encoder::with_offset(order, encoding, 0)
     }
 
     /// Creates an encoder whose first byte is at stream offset `base`.
+    #[inline]
     pub fn with_offset(order: ByteOrder, encoding: Encoding, base: usize) -> Encoder {
         Encoder {
             buf: Vec::new(),
@@ -77,6 +80,7 @@ impl Encoder {
     }
 
     /// Starts an encapsulation: offset 0, with the byte order octet written.
+    #[inline]
     pub fn encapsulation(order: ByteOrder, encoding: Encoding) -> Encoder {
         let mut enc = Encoder::new(order, encoding);
         enc.write_octet(order.flag());
@@ -88,16 +92,19 @@ impl Encoder {
     /// or, when `false`, big endian without a BOM (the form the
     /// specification defines for a missing BOM). Readers that follow
     /// CORBA 2.4 or later accept both.
+    #[inline]
     pub fn set_wstring_bom(&mut self, bom: bool) {
         self.wstring_bom = bom;
     }
 
     /// The byte order of the stream.
+    #[inline]
     pub fn byte_order(&self) -> ByteOrder {
         self.order
     }
 
     /// The encoding whose rules apply.
+    #[inline]
     pub fn encoding(&self) -> Encoding {
         self.encoding
     }
@@ -106,11 +113,13 @@ impl Encoder {
     ///
     /// A caller that writes bytes depending on it (an offset or an
     /// indirection) calls [`pin`](Encoder::pin) as well.
+    #[inline]
     pub fn position(&self) -> usize {
         self.offset()
     }
 
     /// The stream offset of the next byte.
+    #[inline]
     pub(crate) fn offset(&self) -> usize {
         self.base + self.len()
     }
@@ -123,6 +132,7 @@ impl Encoder {
     /// [`pin`](Encoder::pin), [`set_origin`](Encoder::set_origin),
     /// [`as_bytes_mut`](Encoder::as_bytes_mut) or
     /// [`truncate`](Encoder::truncate).
+    #[inline]
     pub fn track_align8(&mut self) {
         self.align8 = self.encoding.is_giop().then(Vec::new);
     }
@@ -134,6 +144,7 @@ impl Encoder {
     /// modulo 8, so the bytes written since can be moved by 4 bytes by
     /// recomputing the padding at these points alone. `None` if not
     /// recording, or if recording stopped.
+    #[inline]
     pub fn take_align8(&mut self) -> Option<Vec<(usize, usize)>> {
         self.align8.take()
     }
@@ -141,22 +152,26 @@ impl Encoder {
     /// Says that bytes written from here on depend on stream offsets, as
     /// an indirection does, so the stream cannot be moved: stops
     /// [`track_align8`](Encoder::track_align8) for good.
+    #[inline]
     pub fn pin(&mut self) {
         self.align8 = None;
     }
 
     /// Bytes written so far, shared octets included.
+    #[inline]
     pub fn len(&self) -> usize {
         self.buf.len() + self.shared_len
     }
 
     /// Whether nothing has been written.
+    #[inline]
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }
 
     /// The bytes written into the buffer so far: all of them, unless
     /// shared octets were kept apart.
+    #[inline]
     pub fn as_bytes(&self) -> &[u8] {
         &self.buf
     }
@@ -164,12 +179,14 @@ impl Encoder {
     /// Mutable access to the buffer, for patching lengths. Indexes are
     /// buffer indexes, which differ from stream offsets after shared
     /// octets.
+    #[inline]
     pub fn as_bytes_mut(&mut self) -> &mut [u8] {
         self.align8 = None;
         &mut self.buf
     }
 
     /// Drops bytes past `len`, which must not be before shared octets.
+    #[inline]
     pub fn truncate(&mut self, len: usize) {
         debug_assert!(self.shared.last().is_none_or(|(at, _)| *at <= len));
         self.align8 = None;
@@ -178,6 +195,7 @@ impl Encoder {
 
     /// Consumes the encoder and returns the bytes, shared octets copied in
     /// place.
+    #[inline]
     pub fn into_bytes(self) -> Vec<u8> {
         if self.shared.is_empty() {
             return self.buf;
@@ -195,11 +213,13 @@ impl Encoder {
 
     /// Consumes the encoder and returns the buffer and the shared octets,
     /// each with the buffer length at which it goes.
+    #[inline]
     pub fn into_parts(self) -> (Vec<u8>, Vec<(usize, Octets)>) {
         (self.buf, self.shared)
     }
 
     /// Makes room for at least `additional` more bytes in the buffer.
+    #[inline]
     pub fn reserve(&mut self, additional: usize) {
         self.buf.reserve(additional);
     }
@@ -210,6 +230,7 @@ impl Encoder {
     /// [`into_parts`](Encoder::into_parts) or
     /// [`into_bytes`](Encoder::into_bytes), not one read through
     /// [`as_bytes`](Encoder::as_bytes).
+    #[inline]
     pub fn allow_shared(&mut self, allow: bool) {
         self.allow_shared = allow;
     }
@@ -220,6 +241,7 @@ impl Encoder {
     ///
     /// In an XCDR stream the offset counts from the alignment origin (see
     /// [`set_origin`](Encoder::set_origin)).
+    #[inline]
     pub fn align(&mut self, align: usize) {
         let align = align.min(self.encoding.max_align());
         let rem = (self.offset() - self.origin) % align;
@@ -236,6 +258,7 @@ impl Encoder {
 
     /// The stream offset alignment counts from: 0 unless changed with
     /// [`set_origin`](Encoder::set_origin).
+    #[inline]
     pub fn origin(&self) -> usize {
         self.origin
     }
@@ -244,6 +267,7 @@ impl Encoder {
     /// be past [`position`](Encoder::position). This is the XCDR
     /// `PUSH(ORIGIN)`; the parameter headers of
     /// [`begin_parameter`](Encoder::begin_parameter) do it themselves.
+    #[inline]
     pub fn set_origin(&mut self, origin: usize) {
         debug_assert!(origin <= self.offset());
         self.align8 = None;
@@ -251,16 +275,19 @@ impl Encoder {
     }
 
     /// Writes an `octet`.
+    #[inline]
     pub fn write_octet(&mut self, value: u8) {
         self.buf.push(value);
     }
 
     /// Writes a `boolean`.
+    #[inline]
     pub fn write_bool(&mut self, value: bool) {
         self.buf.push(u8::from(value));
     }
 
     /// Writes a `char` as a single octet in the transmission code set.
+    #[inline]
     pub fn write_char(&mut self, value: u8) {
         self.buf.push(value);
     }
@@ -285,6 +312,7 @@ impl Encoder {
     }
 
     /// Writes a `long double`: 16 octets on an 8 octet boundary.
+    #[inline]
     pub fn write_long_double(&mut self, value: LongDouble) {
         self.align(8);
         let bits = value.to_bits();
@@ -295,11 +323,13 @@ impl Encoder {
     }
 
     /// Writes raw octets without alignment or a length.
+    #[inline]
     pub fn write_octets(&mut self, bytes: &[u8]) {
         self.buf.extend_from_slice(bytes);
     }
 
     /// Writes a sequence length.
+    #[inline]
     pub fn write_len(&mut self, len: usize) -> Result<()> {
         let len = u32::try_from(len).map_err(|_| Error::LengthOverflow(len))?;
         self.write_u32(len);
@@ -307,6 +337,7 @@ impl Encoder {
     }
 
     /// Writes a `sequence<octet>`.
+    #[inline]
     pub fn write_octet_seq(&mut self, bytes: &[u8]) -> Result<()> {
         self.write_len(bytes.len())?;
         self.write_octets(bytes);
@@ -318,6 +349,7 @@ impl Encoder {
     /// being written (whose chunk lengths count the buffer), and the
     /// encoding is a GIOP one (XCDR headers are patched in the buffer). Otherwise
     /// like [`write_octet_seq`](Encoder::write_octet_seq).
+    #[inline]
     pub fn write_octet_seq_shared(&mut self, octets: &Octets) -> Result<()> {
         if !self.allow_shared
             || octets.len() < SHARE_MIN
@@ -335,6 +367,7 @@ impl Encoder {
     /// Writes a `string` from bytes already in the transmission code set.
     ///
     /// The length includes the terminating NUL, which is appended here.
+    #[inline]
     pub fn write_string_bytes(&mut self, bytes: &[u8]) -> Result<()> {
         self.write_len(bytes.len() + 1)?;
         self.write_octets(bytes);
@@ -343,6 +376,7 @@ impl Encoder {
     }
 
     /// Writes a `string` as UTF-8.
+    #[inline]
     pub fn write_string(&mut self, value: &str) -> Result<()> {
         self.write_string_bytes(value.as_bytes())
     }
@@ -352,6 +386,7 @@ impl Encoder {
     /// GIOP 1.1 and XCDR (`Char16`, DDS-XTypes 7.4.1.1.1) write an aligned
     /// `unsigned short` in the stream byte order. GIOP 1.2 writes an octet length of 2 followed by the code unit in big
     /// endian without a BOM, as omniORB does.
+    #[inline]
     pub fn write_wchar(&mut self, value: u16) -> Result<()> {
         match self.encoding {
             Encoding::Giop1_0 => return Err(Error::WcharNotSupported),
