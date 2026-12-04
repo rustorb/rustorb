@@ -940,7 +940,9 @@ struct PoaState {
     /// map or incarnated.
     running: FastMap<Arc<[u8]>, usize>,
     /// Deactivated objects to etherealize once their last request ends.
-    deactivated: HashMap<ObjectId, Arc<dyn Servant>>,
+    /// Looked up when the last request on an object ends: hashed cheaply
+    /// ([`FastMap`]); its keys are objects the application deactivated.
+    deactivated: FastMap<ObjectId, Arc<dyn Servant>>,
 }
 
 /// The queue of a SINGLE_THREAD_MODEL POA: at most one of its requests
