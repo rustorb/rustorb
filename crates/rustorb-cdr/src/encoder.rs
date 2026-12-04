@@ -79,6 +79,16 @@ impl Encoder {
         }
     }
 
+    /// [`new`](Encoder::new), writing into `buf` (emptied first): to reuse
+    /// a buffer's allocation.
+    pub fn with_buffer(mut buf: Vec<u8>, order: ByteOrder, encoding: Encoding) -> Encoder {
+        buf.clear();
+        Encoder {
+            buf,
+            ..Encoder::new(order, encoding)
+        }
+    }
+
     /// Starts an encapsulation: offset 0, with the byte order octet written.
     #[inline]
     pub fn encapsulation(order: ByteOrder, encoding: Encoding) -> Encoder {

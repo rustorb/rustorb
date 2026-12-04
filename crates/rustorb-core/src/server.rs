@@ -2168,6 +2168,10 @@ impl Outbox {
             }
             if written == msg.len() {
                 stats::count(Counter::outbox_direct);
+                drop(state);
+                // Written: its buffer goes to the next message on this
+                // thread.
+                msg.recycle();
                 return true;
             }
         }

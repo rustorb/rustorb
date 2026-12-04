@@ -46,7 +46,7 @@ impl MessageEncoder {
             msg_type,
             message_size: 0,
         };
-        let mut enc = Encoder::new(order, version.cdr_version());
+        let mut enc = Encoder::with_buffer(pool::take(), order, version.cdr_version());
         // Room for the headers and a small body without growing.
         enc.reserve(256);
         enc.write_octets(&header.to_bytes());
@@ -145,7 +145,7 @@ impl MessageEncoder {
             return Err(Error::InvalidPrefix);
         }
         let order = header.byte_order;
-        let mut enc = Encoder::new(order, header.version.cdr_version());
+        let mut enc = Encoder::with_buffer(pool::take(), order, header.version.cdr_version());
         enc.reserve(prefix.len().max(192) + 64);
         enc.write_octets(prefix);
         let id = match order {
@@ -331,6 +331,14 @@ pub struct OutMessage {
 }
 
 impl OutMessage {
+    /// Gives the message's buffer back to the calling thread's small pool,
+    /// which the next [`MessageEncoder`] on the thread writes into: call it
+    /// once the message was written. A message dropped without it just
+    /// frees its buffer.
+    pub fn recycle(self) {
+        pool::give(self.bytes);
+    }
+
     /// The length of the message.
     pub fn len(&self) -> usize {
         self.len
@@ -608,5 +616,41 @@ impl From<Vec<u8>> for OutMessage {
             header_len: len,
             align8: None,
         }
+    }
+}
+
+/// The buffers of messages written ([`OutMessage::recycle`]), reused by
+/// the next messages made on the same thread: one allocation less per
+/// message on a thread that sends one after another.
+mod pool {
+    use std::cell::RefCell;
+
+    /// Buffers kept per thread.
+    const KEEP: usize = 4;
+    /// Buffers larger than this are freed, not kept.
+    const MAX: usize = 16 * 1024;
+
+    thread_local! {
+        static BUFFERS: RefCell<Vec<Vec<u8>>> = const { RefCell::new(Vec::new()) };
+    }
+
+    pub(super) fn take() -> Vec<u8> {
+        BUFFERS
+            .try_with(|b| b.borrow_mut().pop())
+            .ok()
+            .flatten()
+            .unwrap_or_default()
+    }
+
+    pub(super) fn give(buf: Vec<u8>) {
+        if buf.capacity() == 0 || buf.capacity() > MAX {
+            return;
+        }
+        let _ = BUFFERS.try_with(|b| {
+            let mut b = b.borrow_mut();
+            if b.len() < KEEP {
+                b.push(buf);
+            }
+        });
     }
 }
