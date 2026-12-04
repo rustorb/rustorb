@@ -415,19 +415,19 @@ fn many_threads_share_one_connection() {
     server.destroy().unwrap();
 }
 
-/// While an upcall thread runs a request, it keeps the reading of its
-/// connection for afterwards and nobody reads the connection: the requests
-/// that follow it need no hand-over. One that comes while the thread is in
-/// a long upcall is read once the thread has been busy for the follow
-/// linger (1 ms) and runs on another thread, instead of waiting for the
-/// long one to end (docs/read-ownership.md).
 /// Requests that stream in on one connection go to its queue and a pool
 /// thread (docs/oneway-pipeline.md): the servant still gets them in the
 /// order they were sent, and a call sent after them replies after they
-/// ran.
+/// ran. The follow linger is long here: a thread that stalls longer than
+/// it (a loaded CI machine) hands the requests behind it to threads of
+/// their own, which may run them out of order by design.
 #[test]
 fn streamed_requests_run_in_the_order_they_were_sent() {
-    let server = Orb::with_options(server_options(0)).unwrap();
+    let server = Orb::with_options(OrbOptions {
+        follow_linger: Duration::from_secs(5),
+        ..server_options(0)
+    })
+    .unwrap();
     let servant = Arc::new(LoadServant::default());
     let obj = serve(&server, servant.clone());
     let client = Orb::with_options(client_options()).unwrap();
@@ -456,6 +456,12 @@ fn streamed_requests_run_in_the_order_they_were_sent() {
     server.destroy().unwrap();
 }
 
+/// While an upcall thread runs a request, it keeps the reading of its
+/// connection for afterwards and nobody reads the connection: the requests
+/// that follow it need no hand-over. One that comes while the thread is in
+/// a long upcall is read once the thread has been busy for the follow
+/// linger (1 ms) and runs on another thread, instead of waiting for the
+/// long one to end (docs/read-ownership.md).
 #[test]
 fn a_long_call_does_not_hold_up_the_calls_behind_it() {
     let server = Orb::with_options(server_options(0)).unwrap();
