@@ -98,6 +98,14 @@ QUICK_CASES = ["ping", "any", "oneway", "threads:4", "get:1048576"]
 QUICK_INPROC_CASES = ["ping"]
 # Every ORB takes messages up to 64 MiB (omniORB's default is 2 MiB).
 ORB_ARGS = ["-ORBgiopMaxMsgSize", "67108864"]
+# More ORB_init arguments for the rustorb implementations only
+# (--rustorb-args): options omniORB does not know.
+RUSTORB_ARGS = []
+
+
+def orb_args(impl):
+    """The ORB_init arguments of `impl`."""
+    return ORB_ARGS + (RUSTORB_ARGS if impl.startswith("rustorb") else [])
 FIRST_RUNS = 10
 CLK_TCK = os.sysconf("SC_CLK_TCK") if hasattr(os, "sysconf") else 100
 
@@ -736,7 +744,7 @@ def baseline(impls, impl, args, logdir):
     """CPU seconds and context switches a client process takes without any
     case (start and end)."""
     ior = "corbaloc::127.0.0.1:1/none"
-    c = run_client(impls.cmd(impl, "client") + ["--ior", ior, "--cases", ""] + ORB_ARGS,
+    c = run_client(impls.cmd(impl, "client") + ["--ior", ior, "--cases", ""] + orb_args(impl),
                    impls.env_of(impl), os.path.join(logdir, "baseline-%s.log" % impl), 60)
     return {"cpu": c.cpu or 0.0, "csw": c.csw or 0}
 
@@ -747,7 +755,7 @@ def inproc(impls, impl, args, logdir, rep):
         if case.startswith("procs:") or case == "first":
             continue
         c = run_client(
-            impls.cmd(impl, "inproc") + client_args(args, case, impl) + ORB_ARGS,
+            impls.cmd(impl, "inproc") + client_args(args, case, impl) + orb_args(impl),
             impls.env_of(impl), os.path.join(logdir, "inproc-%s.log" % impl), args.timeout)
         row = {"mode": "inproc", "impl": impl, "case": case, "rep": rep,
                "ok": c.ok and bool(c.lines)}
@@ -768,7 +776,7 @@ def pair(impls, client, server, transport, args, logdir, rep, base):
     if args.stats and server == "rustorb":
         stats_file = os.path.join(logdir, "stats-%s.json" % tag)
         extra = ["--stats-file", stats_file]
-    srv = Server(impls.cmd(server, "serve") + endpoint(transport, tag) + ORB_ARGS + extra,
+    srv = Server(impls.cmd(server, "serve") + endpoint(transport, tag) + orb_args(server) + extra,
                  impls.env_of(server), os.path.join(logdir, "server-%s.log" % tag), stats_file)
     rows = []
     try:
@@ -787,7 +795,7 @@ def pair(impls, client, server, transport, args, logdir, rep, base):
                     t0 = time.perf_counter()
                     c = run_client(
                         impls.cmd(client, "client") + ["--ior", srv.ior, "--cases", "first"] +
-                        ORB_ARGS, impls.env_of(client),
+                        orb_args(client), impls.env_of(client),
                         os.path.join(logdir, "client-%s.log" % tag), args.timeout)
                     if not c.ok or not c.lines:
                         break
@@ -804,7 +812,7 @@ def pair(impls, client, server, transport, args, logdir, rep, base):
                 def one(i):
                     results[i] = run_client(
                         impls.cmd(client, "client") + ["--ior", srv.ior] +
-                        client_args(args, "long", client) + ORB_ARGS, impls.env_of(client),
+                        client_args(args, "long", client) + orb_args(client), impls.env_of(client),
                         os.path.join(logdir, "client-%s.log" % tag), args.timeout)
                 ts = [threading.Thread(target=one, args=(i,)) for i in range(n)]
                 for t in ts:
@@ -824,7 +832,7 @@ def pair(impls, client, server, transport, args, logdir, rep, base):
             else:
                 c = run_client(
                     impls.cmd(client, "client") + ["--ior", srv.ior] +
-                    client_args(args, case, client) + ORB_ARGS, impls.env_of(client),
+                    client_args(args, case, client) + orb_args(client), impls.env_of(client),
                     os.path.join(logdir, "client-%s.log" % tag), args.timeout)
                 row["ok"] = c.ok and bool(c.lines)
                 if c.lines:
@@ -1137,7 +1145,11 @@ def main():
     ap.add_argument("--timeout", type=float, default=120.0)
     ap.add_argument("--out")
     ap.add_argument("--no-build", action="store_true")
+    ap.add_argument("--rustorb-args", default="",
+                    help="more ORB_init arguments for the rustorb implementations, "
+                         "e.g. \"-ORBspinWait 20\"")
     args = ap.parse_args()
+    RUSTORB_ARGS.extend(args.rustorb_args.split())
     if args.impls is None:
         args.impls = ",".join(QUICK_IMPLS if args.quick else IMPLS)
     if args.pairs is None:
@@ -1177,6 +1189,7 @@ def main():
         "parameters": {"seconds": args.seconds, "warmup": args.warmup, "repeat": args.repeat,
                        "cases": args.cases, "inproc_cases": args.inproc_cases, "modes": modes,
                        "transports": transports, "pairs": args.pairs, "orb_args": ORB_ARGS,
+                       "rustorb_args": RUSTORB_ARGS,
                        "quick": args.quick, "stats": args.stats},
         "impls": available,
         "skipped": impls.skipped,

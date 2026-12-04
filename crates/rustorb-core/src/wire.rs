@@ -375,6 +375,9 @@ pub(crate) struct Inbound {
     /// On the list of a [`Lag`].
     listed: AtomicBool,
     peer: Option<SocketAddr>,
+    /// How long a thread checks the socket in a loop before it sleeps
+    /// ([`crate::OrbOptions::spin_wait`]).
+    spin: Duration,
 }
 
 /// The time [`Inbound::busy_at`] counts from.
@@ -391,7 +394,12 @@ fn now_ns() -> u64 {
 }
 
 impl Inbound {
-    pub(crate) fn new(stream: ReadHalf, tls: Option<Arc<Tls>>, max_message_size: usize) -> Inbound {
+    pub(crate) fn new(
+        stream: ReadHalf,
+        tls: Option<Arc<Tls>>,
+        max_message_size: usize,
+        spin: Duration,
+    ) -> Inbound {
         let peer = stream.peer_addr();
         let tls_free = tls.is_none();
         Inbound {
@@ -412,6 +420,7 @@ impl Inbound {
             turns: AtomicU64::new(0),
             listed: AtomicBool::new(false),
             peer,
+            spin,
         }
     }
 
@@ -593,7 +602,7 @@ impl Inbound {
         let mut waited = false;
         loop {
             if wait {
-                if !wait_readable(stream, until) {
+                if !(spin_readable(stream, self.spin, until) || wait_readable(stream, until)) {
                     stats::count(Counter::thread_read_timeouts);
                     drop(side);
                     self.release();
@@ -785,6 +794,42 @@ impl Inbound {
             Holder::Task { .. } => {}
         }
     }
+}
+
+/// Checks `stream` in a loop for up to `spin` (and not past `until`)
+/// before the thread sleeps in [`wait_readable`]: whether it has something
+/// to read. A message that arrives meanwhile is read without a wake-up.
+#[cfg(unix)]
+fn spin_readable(stream: &ReadHalf, spin: Duration, until: Option<Instant>) -> bool {
+    if spin.is_zero() {
+        return false;
+    }
+    let start = Instant::now();
+    let end = match until {
+        Some(at) => (start + spin).min(at),
+        None => start + spin,
+    };
+    let mut fd = libc::pollfd {
+        fd: stream.raw_fd(),
+        events: libc::POLLIN,
+        revents: 0,
+    };
+    loop {
+        // SAFETY: one valid pollfd; no wait.
+        if unsafe { libc::poll(&mut fd, 1, 0) } != 0 {
+            return true;
+        }
+        if Instant::now() >= end {
+            return false;
+        }
+        std::hint::spin_loop();
+    }
+}
+
+/// Spinning is not done here.
+#[cfg(not(unix))]
+fn spin_readable(_: &ReadHalf, _: Duration, _: Option<Instant>) -> bool {
+    false
 }
 
 /// Waits until `stream` has something to read, or `until`. Returns

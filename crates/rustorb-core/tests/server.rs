@@ -882,6 +882,9 @@ fn endpoint_options() {
     assert!(args.is_empty());
     assert_eq!(options.follow_linger, std::time::Duration::from_micros(250));
     assert_eq!(options.follow_limit, 8);
+    let mut args = vec!["-ORBspinWait".to_owned(), "20".to_owned()];
+    options.parse_args(&mut args).unwrap();
+    assert_eq!(options.spin_wait, std::time::Duration::from_micros(20));
     let mut args = vec!["-ORBfollowLimit".to_owned(), "many".to_owned()];
     assert!(options.parse_args(&mut args).is_err());
 

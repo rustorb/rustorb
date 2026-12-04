@@ -367,7 +367,12 @@ impl Connection {
         let (reader, writer) = stream.into_split()?;
         let conn = Arc::new(Connection {
             endpoint,
-            inbound: Arc::new(Inbound::new(reader, session.clone(), max_message_size)),
+            inbound: Arc::new(Inbound::new(
+                reader,
+                session.clone(),
+                max_message_size,
+                options.spin_wait,
+            )),
             writer: Writer::Stream(tokio::sync::Mutex::new(writer)),
             tls: session,
             pending: Mutex::new(Pending {

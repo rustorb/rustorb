@@ -97,6 +97,13 @@ pub struct OrbOptions {
     /// stops anyway when the pool has other work queued, and each stop
     /// costs the next request a hand-over through the I/O task.
     pub follow_limit: usize,
+    /// How long a thread waiting on a socket for a reply or the next
+    /// request (one that reads it itself, docs/read-ownership.md) checks
+    /// it in a loop before it sleeps (`-ORBspinWait US`). A message that
+    /// arrives meanwhile is read without the thread being woken, which
+    /// cuts a round trip by about the cost of a wake-up, at the price of a
+    /// busy CPU while waiting. Zero (the default) sleeps at once.
+    pub spin_wait: Duration,
     /// Requests of one connection that may wait or run at once. Beyond
     /// that the connection is not read until one completes.
     pub max_requests_per_connection: usize,
@@ -303,6 +310,7 @@ impl Default for OrbOptions {
             server_thread_idle_timeout: Duration::from_secs(60),
             follow_linger: Duration::from_millis(1),
             follow_limit: usize::MAX,
+            spin_wait: Duration::ZERO,
             max_requests_per_connection: 256,
             client_idle_timeout: Some(Duration::from_secs(120)),
             server_idle_timeout: Some(Duration::from_secs(180)),
@@ -348,6 +356,7 @@ impl OrbOptions {
     /// | `-ORBmaxServerThreadPoolSize N` | [`max_server_threads`](OrbOptions::max_server_threads) |
     /// | `-ORBfollowLinger US` | [`follow_linger`](OrbOptions::follow_linger), in microseconds |
     /// | `-ORBfollowLimit N` | [`follow_limit`](OrbOptions::follow_limit) |
+    /// | `-ORBspinWait US` | [`spin_wait`](OrbOptions::spin_wait), in microseconds |
     /// | `-ORBoutConScanPeriod S` | [`client_idle_timeout`](OrbOptions::client_idle_timeout), in seconds (0 for never) |
     /// | `-ORBinConScanPeriod S` | [`server_idle_timeout`](OrbOptions::server_idle_timeout), in seconds (0 for never) |
     /// | `-ORBmaxServerConnections N` | [`max_server_connections`](OrbOptions::max_server_connections) (0 for no limit) |
@@ -389,6 +398,7 @@ impl OrbOptions {
                             | "maxServerThreadPoolSize"
                             | "followLinger"
                             | "followLimit"
+                            | "spinWait"
                             | "outConScanPeriod"
                             | "inConScanPeriod"
                             | "maxServerConnections"
@@ -427,6 +437,7 @@ impl OrbOptions {
                     | "maxServerThreadPoolSize"
                     | "followLinger"
                     | "followLimit"
+                    | "spinWait"
                     | "outConScanPeriod"
                     | "inConScanPeriod"
                     | "maxServerConnections"
@@ -528,6 +539,10 @@ impl OrbOptions {
                 }
                 "followLimit" => {
                     self.follow_limit = value.parse().map_err(|_| bad_option())?;
+                }
+                "spinWait" => {
+                    let us: u64 = value.parse().map_err(|_| bad_option())?;
+                    self.spin_wait = Duration::from_micros(us);
                 }
                 "outConScanPeriod" => self.client_idle_timeout = seconds(&value)?,
                 "inConScanPeriod" => self.server_idle_timeout = seconds(&value)?,
