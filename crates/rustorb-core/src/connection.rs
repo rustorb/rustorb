@@ -29,12 +29,12 @@ use tokio::sync::oneshot;
 
 use crate::fasthash::FastMap;
 use crate::idle::Stamp;
-use crate::server::{Outbox, Server, ServerConn};
+use crate::server::{Outbox, ReqHead, Server, ServerConn};
 use crate::sock::{Stream, WriteHalf};
 use crate::stats::{self, Counter};
 use crate::tls::{self, Tls};
 use crate::trace;
-use crate::wire::{FirstRead, Here, Inbound, Lag, ReadError};
+use crate::wire::{FirstRead, Here, Inbound, Lag, ReadError, Received};
 use crate::{CodeSets, OrbOptions};
 
 /// Why a connection stopped delivering replies.
@@ -595,11 +595,18 @@ impl Connection {
                 Here::TimedOut => return Some(None),
                 Here::HandedBack => return None,
             };
+            let message = match message {
+                Received::Message(message) => message,
+                request => {
+                    self.inbound.give_back(version, request);
+                    return None;
+                }
+            };
             let id = match &message {
                 Message::Reply { header, .. } => header.request_id,
                 Message::LocateReply { header, .. } => header.request_id,
                 _ => {
-                    self.inbound.give_back(version, message);
+                    self.inbound.give_back(version, Received::Message(message));
                     return None;
                 }
             };
@@ -1054,6 +1061,19 @@ async fn read_messages(conn: &Connection) -> Result<Closed, String> {
                 return Err(format!("message of {total} bytes exceeds the limit"));
             }
         };
+        let message = match message {
+            Received::Message(message) => message,
+            Received::Request(view, body) => {
+                // As `Message::Request` below.
+                if let Some(serving) = conn.serving.get() {
+                    if let Some(server) = serving.server.upgrade() {
+                        let head = ReqHead::View(view);
+                        server.on_request_detached(&serving.conn, version, head, body);
+                    }
+                }
+                continue;
+            }
+        };
         match message {
             Message::Reply { ref header, .. } => conn.deliver(header.request_id, message),
             Message::LocateReply { ref header, .. } => conn.deliver(header.request_id, message),
@@ -1064,7 +1084,8 @@ async fn read_messages(conn: &Connection) -> Result<Closed, String> {
                 // the server are not expected and are dropped.
                 if let Some(serving) = conn.serving.get() {
                     if let Some(server) = serving.server.upgrade() {
-                        server.on_request_detached(&serving.conn, version, header, body);
+                        let head = ReqHead::Owned(header);
+                        server.on_request_detached(&serving.conn, version, head, body);
                     }
                 }
             }

@@ -18,6 +18,7 @@
 //! or server interceptors see it, it is dispatched with a request header
 //! as for a connection ([`Server::call_local`]); docs/colocated-calls.md.
 
+use std::borrow::Cow;
 use std::collections::hash_map::RandomState;
 use std::collections::{HashMap, VecDeque};
 use std::hash::{BuildHasher, Hasher};
@@ -32,9 +33,9 @@ use rustorb_cdr::ByteOrder;
 use rustorb_giop::{
     AlternateIiopAddress, BiDirIiopServiceContext, Body, CodeSetComponent, CodeSetComponentInfo,
     CodeSetContext, IiopProfile, Ior, ListenPoint, LocateReplyHeader, LocateRequestHeader,
-    LocateStatus, Message, MessageEncoder, OutMessage, ReplyStatus, RequestHeader, ServiceContext,
-    SslSecTrans, TaggedComponent, TargetAddress, UnixTrans, Version, association_options,
-    component_tag,
+    LocateStatus, Message, MessageEncoder, OutMessage, ReplyStatus, RequestHeader, RequestView,
+    ServiceContext, SslSecTrans, TaggedComponent, TargetAddress, TargetRef, UnixTrans, Version,
+    association_options, component_tag,
 };
 use tokio::io::AsyncWriteExt;
 use tokio::net::TcpListener;
@@ -61,7 +62,7 @@ use crate::stats::{self, Counter};
 use crate::stream::InStream;
 use crate::tls::{self, Tls};
 use crate::trace;
-use crate::wire::{FirstRead, Here, Inbound, Lag, PeerAddr, ReadError};
+use crate::wire::{FirstRead, Here, Inbound, Lag, PeerAddr, ReadError, Received};
 
 thread_local! {
     /// Set while a connection's reader task routes a request it read.
@@ -667,7 +668,7 @@ impl Server {
         self: &Arc<Self>,
         conn: &Arc<ServerConn>,
         version: Version,
-        header: RequestHeader,
+        header: ReqHead,
         body: Body,
     ) {
         if self.is_shutting_down() {
@@ -696,7 +697,7 @@ impl Server {
         self: &Arc<Self>,
         conn: &Arc<ServerConn>,
         version: Version,
-        header: RequestHeader,
+        header: ReqHead,
         body: Body,
     ) {
         if self.is_shutting_down() {
@@ -856,19 +857,19 @@ impl Server {
         self: &Arc<Self>,
         conn: &Arc<ServerConn>,
         version: Version,
-        header: RequestHeader,
+        header: ReqHead,
         body: Body,
         permit: OwnedSemaphorePermit,
-    ) -> Option<(Vec<u8>, Incoming)> {
-        let code_sets = conn.code_sets_for(version, &header.service_context);
+    ) -> Option<(ObjKey, Incoming)> {
+        let code_sets = conn.code_sets_for(version, || header.contexts().get());
         conn.saw_version(version);
-        if version >= Version::V1_2 && !conn.originated {
-            self.take_bidir(conn, &header.service_context);
+        if version >= Version::V1_2 && !conn.originated && header.may_offer_bidir() {
+            self.take_bidir(conn, &header.contexts().get());
         }
         trace::debug!(
             "request {:?} (id {}{}) from {}, GIOP {}.{}",
-            header.operation,
-            header.request_id,
+            header.operation(),
+            header.request_id(),
             if header.response_expected() {
                 ""
             } else {
@@ -885,11 +886,11 @@ impl Server {
             // one that begins from here on waits for this request.
             return None;
         }
-        if !conn.begin(header.request_id, header.response_expected()) {
+        if !conn.begin(header.request_id(), header.response_expected()) {
             trace::debug!(
                 "request {:?} (id {}) not processed: CloseConnection sent",
-                header.operation,
-                header.request_id
+                header.operation(),
+                header.request_id()
             );
             return None;
         }
@@ -897,18 +898,19 @@ impl Server {
             conn,
             version,
             self.order,
-            header.request_id,
-            header.response_flags,
+            header.request_id(),
+            header.response_flags(),
         );
-        let Some(key) = into_target_key(header.target) else {
+        let Some(key) = header.key() else {
             reply.system(&no_such_object());
             return None;
         };
+        let (operation, contexts) = header.into_parts();
         let request = Incoming {
-            operation: header.operation,
+            operation,
             body,
             code_sets,
-            contexts: header.service_context,
+            contexts,
             reply,
             callback: conn.originated,
             _ticket: ticket,
@@ -918,7 +920,7 @@ impl Server {
 
     /// Finds the POA of a request, on an I/O task, and hands the request
     /// to it.
-    fn route(self: &Arc<Self>, key: Vec<u8>, request: Incoming) {
+    fn route(self: &Arc<Self>, key: ObjKey, request: Incoming) {
         match self.find(&key, None) {
             Ok((poa, id)) => self.admit(&poa, id, request),
             Err(Lookup::Missing) => self.refuse(request, no_such_object()),
@@ -1042,21 +1044,30 @@ impl Server {
             };
             conn.last_used.touch();
             let keep = match message {
-                Message::Request { header, body } => {
+                Received::Request(view, body) => {
                     stats::count(Counter::follow_requests);
                     let keep = busy();
-                    if let Some((key, request)) = self.prepare(conn, version, header, body, permit)
-                    {
+                    let head = ReqHead::View(view);
+                    if let Some((key, request)) = self.prepare(conn, version, head, body, permit) {
                         self.route_here(key, request);
                     }
                     keep
                 }
-                Message::LocateRequest(header) => {
+                Received::Message(Message::Request { header, body }) => {
+                    stats::count(Counter::follow_requests);
+                    let keep = busy();
+                    let head = ReqHead::Owned(header);
+                    if let Some((key, request)) = self.prepare(conn, version, head, body, permit) {
+                        self.route_here(key, request);
+                    }
+                    keep
+                }
+                Received::Message(Message::LocateRequest(header)) => {
                     let keep = busy();
                     self.on_locate(conn, version, &header);
                     keep
                 }
-                Message::CancelRequest(header) => {
+                Received::Message(Message::CancelRequest(header)) => {
                     let keep = busy();
                     conn.cancel_request(header.request_id);
                     keep
@@ -1079,7 +1090,7 @@ impl Server {
     /// Like [`route`](Self::route), on an upcall thread: runs the request
     /// on this thread when its POA is ORB_CTRL_MODEL and its manager lets
     /// it run at once.
-    fn route_here(self: &Arc<Self>, key: Vec<u8>, request: Incoming) {
+    fn route_here(self: &Arc<Self>, key: ObjKey, request: Incoming) {
         let found = match self.find(&key, None) {
             Err(Lookup::NeedsActivator) => match self.orb() {
                 Some(orb) => self.find(&key, Some(&orb)),
@@ -1187,6 +1198,7 @@ impl Server {
                 _ticket,
                 ..
             } = request;
+            let contexts = contexts.get();
             let info = ServerRequestInfo::new(
                 &pi,
                 pi::ServerRequest {
@@ -1331,6 +1343,7 @@ impl Server {
             _ticket,
             ..
         } = request;
+        let contexts = contexts.get();
         let adapter = Poa {
             orb: orb.clone(),
             inner: Arc::clone(poa),
@@ -1568,10 +1581,10 @@ impl Server {
             header.response_flags,
         );
         let request = Incoming {
-            operation: header.operation,
+            operation: OpName::Owned(header.operation),
             body,
             code_sets,
-            contexts: header.service_context,
+            contexts: Contexts::Owned(header.service_context),
             reply,
             callback: false,
             _ticket: self.ticket(None),
@@ -1914,11 +1927,11 @@ pub(crate) enum Direct {
 
 /// A request on its way to the servant.
 struct Incoming {
-    operation: String,
+    operation: OpName,
     body: Body,
     code_sets: CodeSets,
     /// The service contexts of the request, for server interceptors.
-    contexts: Vec<ServiceContext>,
+    contexts: Contexts,
     reply: ReplyTo,
     /// The request came over a connection this ORB opened (bidirectional
     /// GIOP): only POAs with the `BidirectionalPolicy` `BOTH` take it.
@@ -2035,10 +2048,154 @@ fn invoke(
 }
 
 /// The object key of a request's target, which it takes.
-fn into_target_key(target: TargetAddress) -> Option<Vec<u8>> {
-    match target {
-        TargetAddress::Key(key) => Some(key),
-        other => target_key(&other),
+/// The header of a request: read in place (a whole GIOP 1.2 request,
+/// docs/message-buffers.md) or decoded.
+#[derive(Debug)]
+pub(crate) enum ReqHead {
+    Owned(RequestHeader),
+    View(Arc<RequestView>),
+}
+
+impl ReqHead {
+    fn request_id(&self) -> u32 {
+        match self {
+            ReqHead::Owned(h) => h.request_id,
+            ReqHead::View(v) => v.request_id(),
+        }
+    }
+
+    fn response_flags(&self) -> u8 {
+        match self {
+            ReqHead::Owned(h) => h.response_flags,
+            ReqHead::View(v) => v.response_flags(),
+        }
+    }
+
+    fn response_expected(&self) -> bool {
+        self.response_flags() & 0x01 != 0
+    }
+
+    fn operation(&self) -> &str {
+        match self {
+            ReqHead::Owned(h) => &h.operation,
+            ReqHead::View(v) => v.operation(),
+        }
+    }
+
+    /// The service contexts.
+    fn contexts(&self) -> ContextsRef<'_> {
+        match self {
+            ReqHead::Owned(h) => ContextsRef::Slice(&h.service_context),
+            ReqHead::View(v) => ContextsRef::View(v),
+        }
+    }
+
+    /// Whether a `BI_DIR_IIOP` context may have come (without decoding
+    /// the contexts of a request read in place).
+    fn may_offer_bidir(&self) -> bool {
+        match self {
+            ReqHead::Owned(_) => true,
+            ReqHead::View(v) => v.has_context(rustorb_giop::service_id::BI_DIR_IIOP),
+        }
+    }
+
+    /// The object key of the target.
+    fn key(&self) -> Option<ObjKey> {
+        match self {
+            ReqHead::View(v) => match v.target() {
+                TargetRef::Key(_) => Some(ObjKey::View(Arc::clone(v))),
+                _ => target_key(&v.to_header().target).map(ObjKey::Owned),
+            },
+            ReqHead::Owned(h) => target_key(&h.target).map(ObjKey::Owned),
+        }
+    }
+
+    fn into_parts(self) -> (OpName, Contexts) {
+        match self {
+            ReqHead::Owned(h) => (
+                OpName::Owned(h.operation),
+                Contexts::Owned(h.service_context),
+            ),
+            ReqHead::View(v) => (OpName::View(Arc::clone(&v)), Contexts::View(v)),
+        }
+    }
+}
+
+/// The service contexts of a request, borrowed.
+enum ContextsRef<'a> {
+    Slice(&'a [ServiceContext]),
+    View(&'a Arc<RequestView>),
+}
+
+impl<'a> ContextsRef<'a> {
+    fn get(self) -> Cow<'a, [ServiceContext]> {
+        match self {
+            ContextsRef::Slice(s) => Cow::Borrowed(s),
+            ContextsRef::View(v) => Cow::Owned(v.service_contexts()),
+        }
+    }
+}
+
+/// The service contexts of a request, decoded only when an interceptor
+/// asks for them.
+#[derive(Debug)]
+enum Contexts {
+    Owned(Vec<ServiceContext>),
+    View(Arc<RequestView>),
+}
+
+impl Contexts {
+    fn get(&self) -> Cow<'_, [ServiceContext]> {
+        match self {
+            Contexts::Owned(c) => Cow::Borrowed(c),
+            Contexts::View(v) => Cow::Owned(v.service_contexts()),
+        }
+    }
+}
+
+/// The operation name of a request, kept where it was read if it was.
+#[derive(Clone)]
+enum OpName {
+    Owned(String),
+    View(Arc<RequestView>),
+}
+
+impl std::ops::Deref for OpName {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        match self {
+            OpName::Owned(s) => s,
+            OpName::View(v) => v.operation(),
+        }
+    }
+}
+
+impl std::fmt::Debug for OpName {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Debug::fmt(&**self, f)
+    }
+}
+
+/// The object key of a request's target, kept where it was read if it
+/// was.
+#[derive(Clone)]
+pub(crate) enum ObjKey {
+    Owned(Vec<u8>),
+    View(Arc<RequestView>),
+}
+
+impl std::ops::Deref for ObjKey {
+    type Target = [u8];
+
+    fn deref(&self) -> &[u8] {
+        match self {
+            ObjKey::Owned(k) => k,
+            ObjKey::View(v) => match v.target() {
+                TargetRef::Key(key) => key,
+                _ => &[],
+            },
+        }
     }
 }
 
@@ -2286,14 +2443,18 @@ impl ServerConn {
 
     /// The code sets for a request: fixed by the first code set context of
     /// the connection (GIOP 1.1 and later), the defaults before that.
-    fn code_sets_for(&self, version: Version, contexts: &[ServiceContext]) -> CodeSets {
+    fn code_sets_for<'a>(
+        &self,
+        version: Version,
+        contexts: impl FnOnce() -> Cow<'a, [ServiceContext]>,
+    ) -> CodeSets {
         if version < Version::V1_1 {
             return CodeSets::DEFAULT;
         }
         if let Some(fixed) = self.code_sets.get() {
             return *fixed;
         }
-        match CodeSetContext::find(contexts) {
+        match CodeSetContext::find(&contexts()) {
             Some(Ok(cs)) => *self.code_sets.get_or_init(|| CodeSets {
                 char_data: cs.char_data,
                 wchar_data: (cs.wchar_data != 0).then_some(cs.wchar_data),
@@ -2910,12 +3071,27 @@ async fn read_loop(server: &Arc<Server>, conn: &Arc<ServerConn>) -> Result<Ended
             }
         };
         conn.last_used.touch();
+        let message = match message {
+            Received::Request(view, body) if conn.bidir.get().is_some() => {
+                server.on_request_detached(conn, version, ReqHead::View(view), body);
+                continue;
+            }
+            Received::Request(view, body) => {
+                server
+                    .on_request(conn, version, ReqHead::View(view), body)
+                    .await;
+                continue;
+            }
+            Received::Message(message) => message,
+        };
         match message {
             Message::Request { header, body } if conn.bidir.get().is_some() => {
-                server.on_request_detached(conn, version, header, body);
+                server.on_request_detached(conn, version, ReqHead::Owned(header), body);
             }
             Message::Request { header, body } => {
-                server.on_request(conn, version, header, body).await;
+                server
+                    .on_request(conn, version, ReqHead::Owned(header), body)
+                    .await;
             }
             Message::LocateRequest(header) => server.on_locate(conn, version, &header),
             Message::CancelRequest(header) => conn.cancel_request(header.request_id),
