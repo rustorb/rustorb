@@ -44,6 +44,15 @@ interop/bench/run-bench.py --quick --stats --out /tmp/after
 interop/bench/compare-bench.py /tmp/before /tmp/after --counters
 ```
 
+`percall.py` (Linux, `perf`) counts the user-space and kernel instructions
+and cycles per call of the client and the server, for `ping` and `oneway`.
+Instructions per call vary by about 0.1% between runs, against 5–10% for
+time, so it shows small changes in one run:
+
+```sh
+interop/bench/percall.py --impls rustorb,omniorbcpp
+```
+
 Every run records the context switches per call: the client's (wait4, Linux
 and macOS) and, on Linux, the server's, also by thread name
 (`server.csw[rustorb-io]`, ...). `--stats` adds rustorb's internal counters

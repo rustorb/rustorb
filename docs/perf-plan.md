@@ -210,6 +210,19 @@ cargo bench -p rustorb-core --bench throughput -- --baseline before 'orb/'
 - threads:4：クライアントの返事はほぼすべて I/O タスク経由（`replies_from_task` 1.00）
 - get:1048576：クライアントで I/O タスクが 1 回あたり 5.5 回起き、`recv` の 5.6 回が `EAGAIN`
 
+### 1 回あたりの命令数
+
+`interop/bench/percall.py` で、ping と oneway の 1 回あたりの命令数とサイクルを、クライアントとサーバーのユーザー空間とカーネルに分けて数える（`perf stat`）。命令数は回ごとに 0.1% ほどしかぶれないので、小さな変更の効きを 1 回で見られる。時間とサイクルは 5〜10% ぶれるので、run-bench.py を前後で続けて回して比べる。omniORB は `perf stat` の合計だけを見る。
+
+基準の値（i7-8700K、Ubuntu 26.04、main の d3df0a1、#236〜#238 の後、3 回の中央値。サイクルはユーザーとカーネルの合計で、`perf stat` を付けた分遅い）：
+
+| | クライアント 命令 ユーザー／カーネル | サーバー 命令 ユーザー／カーネル | クライアント サイクル | サーバー サイクル |
+| --- | ---: | ---: | ---: | ---: |
+| rustorb、ping | 8,671 ／ 27,572 | 9,386 ／ 28,027 | 59,884 | 60,231 |
+| omniORB C++、ping | 2,897 ／ 25,713 | 3,384 ／ 25,943 | 40,356 | 42,319 |
+| rustorb、oneway | 5,073 ／ 16,657 | 8,668 ／ 8,386 | 21,983 | 18,222 |
+| omniORB C++、oneway | 1,683 ／ 15,273 | 3,310 ／ 13,103 | 16,795 | 22,444 |
+
 ### Linux の実機でのプロファイル（#226 の後）
 
 #226 の測り直しの後、Linux の実機（i7-8700K、Ubuntu 26.04、main 911150d）で、TCP の ping と oneway の 1 回あたりを `perf stat`（ユーザーとカーネルのサイクル・命令）、`strace -c`、`perf record` で見た。omniORB は外から見られるもの（`perf stat` の合計、システムコール）だけを見て、中のシンボルは見ていない（[clean-room 方針](clean-room-policy.md)）。`perf stat` を付けると両方とも遅くなる（ping は rustorb 29 µs、omniORB C++ 22 µs）ので、比べるのは比だけ。
