@@ -15,7 +15,6 @@
 //! then writes through the server connection's [`Outbox`], and the server
 //! connection's reader hands it the replies.
 
-use std::collections::HashMap;
 use std::io::{self, IoSlice};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
@@ -83,8 +82,10 @@ pub(crate) enum Transport {
 /// the transport.
 pub(crate) type EndpointKey = (String, u16, Transport);
 
-/// The ORB's client connections, by endpoint.
-pub(crate) type ConnectionPool = Mutex<HashMap<EndpointKey, Slot>>;
+/// The ORB's client connections, by endpoint. Looked up on every call:
+/// hashed cheaply ([`FastMap`]); its keys are the addresses this ORB
+/// connected to.
+pub(crate) type ConnectionPool = Mutex<FastMap<EndpointKey, Slot>>;
 
 /// The connections to one endpoint (docs/connections.md): up to
 /// [`OrbOptions::max_connections_per_server`], opened as calls run at
