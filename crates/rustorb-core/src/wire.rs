@@ -15,7 +15,9 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
-use rustorb_giop::{FragmentAssembler, Message, MessageHeader, MsgType, Version};
+use rustorb_giop::{
+    Body, FragmentAssembler, Message, MessageHeader, MsgType, RequestView, Version,
+};
 use tokio::sync::Notify;
 
 use crate::sock::ReadHalf;
@@ -65,6 +67,14 @@ pub(crate) enum ReadError {
 /// Reads one byte source into spare capacity; `WouldBlock` when nothing is
 /// there now.
 type ReadFn<'a> = dyn FnMut(&mut [MaybeUninit<u8>]) -> io::Result<usize> + 'a;
+
+/// A whole message read: a GIOP 1.2 request whose header was read in place
+/// ([`RequestView`]), or any message decoded.
+#[derive(Debug)]
+pub(crate) enum Received {
+    Message(Message),
+    Request(Arc<RequestView>, Body),
+}
 
 /// A whole message taken from a [`MessageReader`].
 #[derive(Debug)]
@@ -275,7 +285,7 @@ pub(crate) struct ReadSide {
     pub(crate) assembler: FragmentAssembler,
     /// A message or failure that a thread read and left for the reader
     /// task.
-    held: Option<Result<(Version, Message), ReadError>>,
+    held: Option<Result<(Version, Received), ReadError>>,
     /// The address of the peer, for trace lines.
     peer: Option<SocketAddr>,
     /// The last message a thread read had to be waited for
@@ -295,7 +305,7 @@ impl ReadSide {
         stream: &ReadHalf,
         read: &mut ReadFn<'_>,
         defer_large: bool,
-    ) -> Result<Option<(Version, Message)>, ReadError> {
+    ) -> Result<Option<(Version, Received)>, ReadError> {
         if let Some(held) = self.held.take() {
             return held.map(Some);
         }
@@ -321,9 +331,14 @@ impl ReadSide {
                         && !header.more_fragments
                         && !self.assembler.has_pending() =>
                 {
+                    if let Some((_, view, body)) =
+                        rustorb_giop::decode_request_view(&buf, range.clone()).map_err(malformed)?
+                    {
+                        return Ok(Some((version, Received::Request(Arc::new(view), body))));
+                    }
                     let (_, message) =
                         rustorb_giop::decode_shared(&buf, range).map_err(malformed)?;
-                    return Ok(Some((version, message)));
+                    return Ok(Some((version, Received::Message(message))));
                 }
                 Taken::Shared(buf, range) => buf[range].to_vec(),
                 Taken::Own(msg) => msg,
@@ -332,7 +347,7 @@ impl ReadSide {
                 continue;
             };
             let (_, message) = whole.into_decoded().map_err(malformed)?;
-            return Ok(Some((version, message)));
+            return Ok(Some((version, Received::Message(message))));
         }
     }
 }
@@ -388,7 +403,7 @@ pub(crate) enum FirstRead {
 #[allow(clippy::large_enum_variant)]
 pub(crate) enum Here {
     /// A whole message; the thread still holds the reading.
-    Message(Version, Message),
+    Message(Version, Received),
     /// Nothing came before the deadline; the reading went back to the
     /// task.
     TimedOut,
@@ -530,7 +545,7 @@ impl Inbound {
 
     /// The next message for the reader task, waiting for it as needed.
     /// The task counts as active from here until it waits again.
-    pub(crate) async fn next(&self) -> Result<(Version, Message), ReadError> {
+    pub(crate) async fn next(&self) -> Result<(Version, Received), ReadError> {
         loop {
             if self.task_may_read() {
                 let stream = &self.stream;
@@ -699,7 +714,7 @@ impl Inbound {
 
     /// Leaves a message the thread read, and does not handle, for the
     /// task, and hands the reading back.
-    pub(crate) fn give_back(&self, version: Version, msg: Message) {
+    pub(crate) fn give_back(&self, version: Version, msg: Received) {
         self.side().held = Some(Ok((version, msg)));
         self.release();
     }

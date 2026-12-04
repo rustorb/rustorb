@@ -730,3 +730,211 @@ impl CdrDecode for SystemExceptionBody {
         })
     }
 }
+
+/// The header of a whole GIOP 1.2 (or later) `Request` read in place: its
+/// parts stay in the buffer the message was read into, and are not copied
+/// into a [`RequestHeader`] (no `String` or `Vec` per request). Made by
+/// [`decode_request_view`]; [`to_header`](Self::to_header) gives the
+/// owned header when one is needed.
+#[derive(Debug, Clone)]
+pub struct RequestView {
+    buf: Arc<Vec<u8>>,
+    order: ByteOrder,
+    encoding: Encoding,
+    request_id: u32,
+    response_flags: u8,
+    target: ViewTarget,
+    /// The operation name in `buf` (validated UTF-8, no NUL).
+    operation: std::ops::Range<usize>,
+    /// The service context sequence in `buf`, length included, and its
+    /// stream offset in the message.
+    contexts: std::ops::Range<usize>,
+    contexts_offset: usize,
+    /// The ids of the first few service contexts, seen when they were
+    /// checked ([`has_context`](RequestView::has_context)); `None` past
+    /// that many.
+    context_ids: Option<([u32; 4], u8)>,
+}
+
+#[derive(Debug, Clone)]
+enum ViewTarget {
+    /// The object key, in `buf`.
+    Key(std::ops::Range<usize>),
+    /// A profile or reference (seldom sent): decoded.
+    Other(TargetAddress),
+}
+
+impl RequestView {
+    /// Request id, unique per connection and direction.
+    pub fn request_id(&self) -> u32 {
+        self.request_id
+    }
+
+    /// See [`response_flags`].
+    pub fn response_flags(&self) -> u8 {
+        self.response_flags
+    }
+
+    /// Whether the client waits for a reply.
+    pub fn response_expected(&self) -> bool {
+        self.response_flags & 0x01 != 0
+    }
+
+    /// Operation name, or `_get_x`/`_set_x` for attributes.
+    pub fn operation(&self) -> &str {
+        std::str::from_utf8(&self.buf[self.operation.clone()]).unwrap_or_default()
+    }
+
+    /// The buffer and range of the operation name, to keep it without a
+    /// copy ([`operation`](Self::operation) is the same bytes).
+    pub fn operation_bytes(&self) -> (&Arc<Vec<u8>>, std::ops::Range<usize>) {
+        (&self.buf, self.operation.clone())
+    }
+
+    /// The target object.
+    pub fn target(&self) -> TargetRef<'_> {
+        match &self.target {
+            ViewTarget::Key(range) => TargetRef::Key(&self.buf[range.clone()]),
+            ViewTarget::Other(target) => target.as_ref(),
+        }
+    }
+
+    /// The service contexts, decoded.
+    pub fn service_contexts(&self) -> Vec<ServiceContext> {
+        let mut dec = Decoder::with_offset(
+            &self.buf[self.contexts.clone()],
+            self.order,
+            self.encoding,
+            self.contexts_offset,
+        );
+        // Checked when the view was made.
+        Vec::<ServiceContext>::decode(&mut dec).unwrap_or_default()
+    }
+
+    /// Whether a service context with `id` came, without decoding them.
+    pub fn has_context(&self, id: u32) -> bool {
+        if let Some((ids, n)) = &self.context_ids {
+            return ids[..usize::from(*n)].contains(&id);
+        }
+        let mut dec = Decoder::with_offset(
+            &self.buf[self.contexts.clone()],
+            self.order,
+            self.encoding,
+            self.contexts_offset,
+        );
+        let Ok(n) = dec.read_u32() else { return false };
+        for _ in 0..n {
+            let (Ok(context_id), Ok(_)) = (dec.read_u32(), dec.read_octet_seq()) else {
+                return false;
+            };
+            if context_id == id {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// The owned header: the same as [`decode_message`] gives.
+    pub fn to_header(&self) -> RequestHeader {
+        RequestHeader {
+            request_id: self.request_id,
+            response_flags: self.response_flags,
+            target: match &self.target {
+                ViewTarget::Key(range) => TargetAddress::Key(self.buf[range.clone()].to_vec()),
+                ViewTarget::Other(target) => target.clone(),
+            },
+            operation: self.operation().to_owned(),
+            service_context: self.service_contexts(),
+            requesting_principal: Vec::new(),
+        }
+    }
+}
+
+/// [`decode_shared`] for a GIOP 1.2 (or later) `Request`, its header read
+/// in place ([`RequestView`]). `Ok(None)` for any other message: decode it
+/// with [`decode_shared`].
+pub fn decode_request_view(
+    buf: &Arc<Vec<u8>>,
+    range: std::ops::Range<usize>,
+) -> Result<Option<(MessageHeader, RequestView, Body)>> {
+    let msg = &buf[range.clone()];
+    let header = MessageHeader::parse(msg)?;
+    if header.msg_type != MsgType::Request || header.version < Version::V1_2 {
+        return Ok(None);
+    }
+    if header.more_fragments {
+        return Err(Error::NotWhole);
+    }
+    let expected = header.total_len();
+    if msg.len() < expected {
+        return Err(Error::Truncated {
+            expected,
+            actual: msg.len(),
+        });
+    }
+    if msg.len() > expected {
+        return Err(Error::TrailingBytes(msg.len() - expected));
+    }
+    let base = range.start;
+    let encoding = header.version.cdr_version();
+    let mut dec = Decoder::new(msg, header.byte_order, encoding);
+    dec.skip(MessageHeader::SIZE)?;
+    let request_id = dec.read_u32()?;
+    let response_flags = dec.read_octet()?;
+    dec.skip(3)?;
+    let at = |dec: &Decoder<'_>| base + dec.position();
+    let target = match AddressingDisposition::from_i16(dec.read_i16()?)? {
+        AddressingDisposition::Key => {
+            let key = dec.read_octet_seq()?;
+            let end = at(&dec);
+            ViewTarget::Key(end - key.len()..end)
+        }
+        AddressingDisposition::Profile => {
+            ViewTarget::Other(TargetAddress::Profile(TaggedProfile::decode(&mut dec)?))
+        }
+        AddressingDisposition::Reference => ViewTarget::Other(TargetAddress::Reference {
+            selected_profile_index: dec.read_u32()?,
+            ior: Ior::decode(&mut dec)?,
+        }),
+    };
+    let name = dec.read_string_bytes()?;
+    std::str::from_utf8(name).map_err(|_| rustorb_cdr::Error::InvalidUtf8)?;
+    // The bytes end with the NUL that `read_string_bytes` left out.
+    let name_end = at(&dec) - 1;
+    let operation = name_end - name.len()..name_end;
+    dec.align(4)?;
+    let contexts_offset = dec.position();
+    let contexts_start = at(&dec);
+    // Checks the contexts, which are decoded only when asked for: as
+    // `Vec::<ServiceContext>::decode` does, without making them.
+    let n = dec.read_len(8)?;
+    let mut ids = [0u32; 4];
+    for i in 0..n {
+        let id = dec.read_u32()?;
+        if let Some(slot) = ids.get_mut(i) {
+            *slot = id;
+        }
+        dec.read_octet_seq()?;
+    }
+    let context_ids = (n <= ids.len()).then_some((ids, n as u8));
+    let contexts = contexts_start..at(&dec);
+    let src = Source {
+        buf,
+        end: range.end,
+        segments: &[],
+    };
+    let body = body_after_header(&mut dec, &src, true);
+    let view = RequestView {
+        buf: Arc::clone(buf),
+        order: header.byte_order,
+        encoding,
+        request_id,
+        response_flags,
+        target,
+        operation,
+        contexts,
+        contexts_offset,
+        context_ids,
+    };
+    Ok(Some((header, view, body)))
+}

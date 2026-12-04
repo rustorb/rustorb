@@ -1128,3 +1128,53 @@ fn decode_shared_matches_decode_message() {
         Error::NotWhole
     );
 }
+
+/// A GIOP 1.2 request read in place has the header and body that
+/// `decode_message` gives; other messages are left to `decode_shared`.
+#[test]
+fn request_view_matches_decode_message() {
+    for order in ORDERS {
+        for target in sample_targets() {
+            let other = ServiceContext {
+                context_id: 0x4F4D_0000,
+                context_data: vec![1, 2, 3],
+            };
+            let header = RequestHeader {
+                request_id: 77,
+                response_flags: response_flags::SYNC_WITH_TARGET,
+                target,
+                operation: "op_name".into(),
+                service_context: vec![code_sets(order), other],
+                requesting_principal: vec![],
+            };
+            let mut m = MessageEncoder::request(Version::V1_2, order, &header).unwrap();
+            m.body().write_u32(0xDEAD_BEEF);
+            let msg = m.finish().unwrap();
+            let mut buf = vec![9; 3];
+            buf.extend_from_slice(&msg);
+            buf.push(9);
+            let buf = std::sync::Arc::new(buf);
+            let (_, view, body) = rustorb_giop::decode_request_view(&buf, 3..3 + msg.len())
+                .unwrap()
+                .unwrap();
+            let (_, Message::Request { header: h, body: b }) = decode_message(&msg).unwrap() else {
+                panic!("not a request");
+            };
+            assert_eq!(view.to_header(), h);
+            assert_eq!(view.operation(), "op_name");
+            assert_eq!(view.request_id(), 77);
+            assert!(view.response_expected());
+            assert!(view.has_context(0x4F4D_0000));
+            assert!(!view.has_context(service_id::BI_DIR_IIOP));
+            assert_eq!(body, b);
+            assert_eq!(body.decoder().read_u32().unwrap(), 0xDEAD_BEEF);
+        }
+    }
+    // A GIOP 1.0 request is not read in place.
+    let buf = std::sync::Arc::new(REQUEST_1_0_BE.to_vec());
+    assert!(
+        rustorb_giop::decode_request_view(&buf, 0..buf.len())
+            .unwrap()
+            .is_none()
+    );
+}
