@@ -1678,6 +1678,8 @@ async fn attempt_on<A: WriteArgs + ?Sized>(
             )));
         }
     }
+    // Written: its buffer goes to the next message on this thread.
+    msg.recycle();
     let Some(rx) = rx else {
         return Ok(Attempt::Done(Ok(Outcome::Reply(None))));
     };
