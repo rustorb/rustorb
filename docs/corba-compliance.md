@@ -92,7 +92,7 @@ rustorb が CORBA 3.x と関連仕様のどこまでに対応しているかを�
 
 | 機能 | 状況 | メモ |
 | --- | --- | --- |
-| CosNaming（`NamingContextExt` まで） | ✅ | クライアントとサーバー、`rustorb-names`（omniNames の代わり、永続化あり） |
+| CosNaming（`NamingContextExt` まで） | ✅ | クライアントとサーバー、`rustorb-names`（omniNames と相互に使える、永続化あり） |
 | Event / Notification、Trading、Property、Life Cycle、Time、Transaction、Concurrency など | ❌ | 対象外 |
 
 ## 対象外と決めたもの

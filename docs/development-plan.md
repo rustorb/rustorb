@@ -4,7 +4,7 @@ Oct 28, 2026 · @ysuga
 
 ## 目的とスコープ
 
-omniORBを置き換えられる、コアを純Rustで実装したCORBA ORBを作る。最初の到達点は「omniORB/omniORBpyの一般的な用途（Naming Service経由の呼び出し・サーバー公開）をPythonから置き換えられるMVP」とする。
+コアを純Rustで実装し、既存のCORBA実装（omniORB、omniORBpy、JacORBなど）と相互に接続できるCORBA ORBを作る。最初の到達点は「一般的な用途（Naming Service経由の呼び出し・サーバー公開）をPythonから使えるMVP」とする。
 
 **対象**
 
@@ -141,7 +141,7 @@ M0〜M6 はすべて完了した。その後の作業は issue で管理して�
 
 ### 相互接続の優先順位
 
-最初の置き換え対象は2段階で決める。MVP（M0〜M3）は「Naming Service経由の汎用的なPython呼び出し」で完了を判定し、Any / TypeCode を実装するM5の完了後に「OpenRTM-aist-Pythonの動作」を次の完了条件にする（[#7](https://github.com/rustorb/rustorb/issues/7)）。OpenRTM-aistはSDOのプロパティ（NVList、値が any）やデータポートのCDR直列化を使うため、最初から対象にするとAnyをMVPへ前倒しすることになるので、段階を分ける。
+最初に対応する用途は2段階で決める。MVP（M0〜M3）は「Naming Service経由の汎用的なPython呼び出し」で完了を判定し、Any / TypeCode を実装するM5の完了後に「OpenRTM-aist-Pythonの動作」を次の完了条件にする（[#7](https://github.com/rustorb/rustorb/issues/7)）。OpenRTM-aistはSDOのプロパティ（NVList、値が any）やデータポートのCDR直列化を使うため、最初から対象にするとAnyをMVPへ前倒しすることになるので、段階を分ける。
 
 **第1段階：Naming経由の汎用Python呼び出し（MVPの完了条件）**
 
@@ -219,7 +219,7 @@ Naming Serviceは、保存先をトレイトで抽象化し、既定の実装は
 - POAのデフォルトスレッドモデル（ORB\_CTRL\_MODEL）では、サーバント呼び出しをtokioのワーカーとは別の、ORB専用の長寿命OSスレッドプールで実行する。SINGLE\_THREAD\_MODEL（POAごとの直列化）と MAIN\_THREAD\_MODEL（`orb.run()` のスレッドで実行）は、このプールの上にキューを足して実現する（[#4](https://github.com/rustorb/rustorb/issues/4)）
 - Pythonバインディングは、OMGのIDL to Python標準マッピングと omniidl -bpython の生成レイアウトを omniORBpy と互換にし、omniORBpy独自拡張は実アプリで必要なものだけを別パッケージの互換シムで提供する（[#5](https://github.com/rustorb/rustorb/issues/5)）
 - Naming Serviceの永続化は保存先をトレイトで抽象化し、既定実装はomniNamesと同じ追記ログ＋チェックポイント方式とする。組み込みKVSは必要になった時点で機能フラグ付きで追加する（[#6](https://github.com/rustorb/rustorb/issues/6)）
-- 最初に置き換える用途は2段階とし、MVPはNaming Service経由の汎用的なPython呼び出し（omniORBpy・omniNamesとの相互接続を最優先）、M5（Any / TypeCode）の完了後はOpenRTM-aist-Pythonの動作を完了条件にする（[#7](https://github.com/rustorb/rustorb/issues/7)）
+- 最初に対応する用途は2段階とし、MVPはNaming Service経由の汎用的なPython呼び出し（omniORBpy・omniNamesとの相互接続を最優先）、M5（Any / TypeCode）の完了後はOpenRTM-aist-Pythonの動作を完了条件にする（[#7](https://github.com/rustorb/rustorb/issues/7)）
 - 既存ORB（omniORB / omniORBpy / JacORB など）との互換は、仕様と実行結果（生成されたIOR、GIOPキャプチャ、相互接続テスト）だけを根拠に取る。コアは寛容ライセンスのため、既存ORBのソースコードは読まない。挙動を合わせる場合は、実際に動かした結果をテストのフィクスチャにする（[#17](https://github.com/rustorb/rustorb/pull/17)）
 
 **未決事項**
