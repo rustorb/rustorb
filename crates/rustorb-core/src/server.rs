@@ -717,6 +717,11 @@ impl Server {
             return;
         };
         if let Some((key, request)) = self.prepare(conn, version, header, body, permit) {
+            // Behind the requests a thread queued before it gave the
+            // reading back, so as not to overtake them.
+            let Some((key, request)) = queue_behind(conn, key, request) else {
+                return;
+            };
             // A request given to an upcall thread from here may leave
             // the reading to it (`schedule_upcall`).
             ON_READER.set(true);
@@ -802,6 +807,7 @@ impl Server {
             last_used: Stamp::new(),
             bidir: OnceLock::new(),
             originated: true,
+            queue: Mutex::default(),
         });
         (conn, context)
     }
@@ -1055,6 +1061,9 @@ impl Server {
             keep
         };
         let mut limited = true;
+        // The thread still holds the reading: it queued the last request
+        // instead of handling it.
+        let mut holding = false;
         for _ in 0..self.follow_limit {
             if self.is_shutting_down() {
                 limited = false;
@@ -1069,9 +1078,10 @@ impl Server {
                 limited = false;
                 break;
             };
-            if !conn.inbound.claim() {
+            if !holding && !conn.inbound.claim() {
                 return;
             }
+            holding = false;
             let (version, message) = match conn.inbound.read_here(
                 Some(Instant::now() + self.follow_linger),
                 FirstRead::AsBefore,
@@ -1083,21 +1093,39 @@ impl Server {
             let keep = match message {
                 Received::Request(view, body) => {
                     stats::count(Counter::follow_requests);
-                    let keep = busy();
                     let head = ReqHead::View(view);
-                    if let Some((key, request)) = self.prepare(conn, version, head, body, permit) {
-                        self.route_here(key, request);
+                    match self.prepare(conn, version, head, body, permit) {
+                        Some((key, request)) => match self.queue(conn, key, request) {
+                            None => {
+                                holding = true;
+                                continue;
+                            }
+                            Some((key, request)) => {
+                                let keep = busy();
+                                self.route_here(key, request);
+                                keep
+                            }
+                        },
+                        None => busy(),
                     }
-                    keep
                 }
                 Received::Message(Message::Request { header, body }) => {
                     stats::count(Counter::follow_requests);
-                    let keep = busy();
                     let head = ReqHead::Owned(header);
-                    if let Some((key, request)) = self.prepare(conn, version, head, body, permit) {
-                        self.route_here(key, request);
+                    match self.prepare(conn, version, head, body, permit) {
+                        Some((key, request)) => match self.queue(conn, key, request) {
+                            None => {
+                                holding = true;
+                                continue;
+                            }
+                            Some((key, request)) => {
+                                let keep = busy();
+                                self.route_here(key, request);
+                                keep
+                            }
+                        },
+                        None => busy(),
                     }
-                    keep
                 }
                 Received::Message(Message::LocateRequest(header)) => {
                     let keep = busy();
@@ -1122,6 +1150,79 @@ impl Server {
             stats::count(Counter::follow_stops_limit);
         }
         conn.inbound.release();
+    }
+
+    /// Puts `request`, which the thread holding `conn`'s reading read, in
+    /// the connection's queue when requests are streaming in or the queue
+    /// is being handled already (so that it does not overtake them), and
+    /// returns `None`: the thread reads on. Otherwise hands it back for the
+    /// thread to handle itself. See docs/oneway-pipeline.md.
+    fn queue(
+        self: &Arc<Self>,
+        conn: &Arc<ServerConn>,
+        key: ObjKey,
+        request: Incoming,
+    ) -> Option<(ObjKey, Incoming)> {
+        if conn.bidir.get().is_some() {
+            return Some((key, request));
+        }
+        let mut queue = conn.queue.lock().unwrap();
+        if queue.running {
+            // A long upcall holds the queue up: what waits behind it, and
+            // this request, go to threads of their own, as the requests
+            // behind a long one do on a connection the task reads
+            // (wire::Lag).
+            if queue
+                .since
+                .is_some_and(|t| t.elapsed() > self.follow_linger * 2)
+            {
+                let stuck: Vec<_> = queue.items.drain(..).collect();
+                drop(queue);
+                stats::count(Counter::queue_overdue);
+                for (key, request) in stuck.into_iter().chain([(key, request)]) {
+                    let server = Arc::clone(self);
+                    self.submit(Box::new(move || server.route_here(key, request)));
+                }
+                return None;
+            }
+            queue.items.push_back((key, request));
+            stats::count(Counter::queue_pushes);
+            return None;
+        }
+        if !conn.inbound.streaming() {
+            return Some((key, request));
+        }
+        queue.items.push_back((key, request));
+        queue.running = true;
+        drop(queue);
+        stats::count(Counter::queue_pushes);
+        stats::count(Counter::queue_runs);
+        let server = Arc::clone(self);
+        let conn = Arc::clone(conn);
+        self.submit(Box::new(move || server.run_queue(&conn)));
+        None
+    }
+
+    /// Handles the requests in `conn`'s queue in order until it is empty
+    /// ([`queue`](Self::queue)), on a pool thread.
+    fn run_queue(self: &Arc<Self>, conn: &Arc<ServerConn>) {
+        loop {
+            let (key, request) = {
+                let mut queue = conn.queue.lock().unwrap();
+                match queue.items.pop_front() {
+                    Some(item) => {
+                        queue.since = Some(Instant::now());
+                        item
+                    }
+                    None => {
+                        queue.running = false;
+                        queue.since = None;
+                        return;
+                    }
+                }
+            };
+            self.route_here(key, request);
+        }
     }
 
     /// Like [`route`](Self::route), on an upcall thread: runs the request
@@ -2496,6 +2597,31 @@ pub(crate) struct ServerConn {
     bidir: OnceLock<Arc<Connection>>,
     /// The connection is one this ORB opened.
     originated: bool,
+    /// Requests that streamed in, for one pool thread to handle in order
+    /// while the reading thread reads on (docs/oneway-pipeline.md).
+    queue: Mutex<Queue>,
+}
+
+/// Puts `request` in `conn`'s queue if a pool thread is handling it, and
+/// returns `None`; otherwise hands the request back.
+fn queue_behind(conn: &ServerConn, key: ObjKey, request: Incoming) -> Option<(ObjKey, Incoming)> {
+    let mut queue = conn.queue.lock().unwrap();
+    if queue.running {
+        queue.items.push_back((key, request));
+        stats::count(Counter::queue_pushes);
+        return None;
+    }
+    Some((key, request))
+}
+
+/// [`ServerConn::queue`].
+#[derive(Default)]
+struct Queue {
+    items: VecDeque<(ObjKey, Incoming)>,
+    /// A pool thread handles the items ([`Server::run_queue`]).
+    running: bool,
+    /// When it began the request it handles.
+    since: Option<Instant>,
 }
 
 impl Drop for ServerConn {
@@ -3020,6 +3146,7 @@ async fn serve(
         last_used: Stamp::new(),
         bidir: OnceLock::new(),
         originated: false,
+        queue: Mutex::default(),
     });
     *conn.writer.lock().unwrap() = Some(tokio::spawn(write_loop(out)));
     let id = server.add_connection(&conn);
