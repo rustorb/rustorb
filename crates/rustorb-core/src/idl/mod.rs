@@ -40,6 +40,15 @@ pub use value::{
 /// another version of this runtime fails to compile.
 pub const GENERATED_CODE_VERSION_1: () = ();
 
+/// Referred to by code that also calls [`ObjectRef::call_typed`] and
+/// implements [`Servant::call_typed`] (typed calls in the same process,
+/// docs/typed-local-calls.md; rustorb-idl 0.7.0 and later). Version 1
+/// code still compiles.
+///
+/// [`ObjectRef::call_typed`]: crate::ObjectRef::call_typed
+/// [`Servant::call_typed`]: crate::Servant::call_typed
+pub const GENERATED_CODE_VERSION_2: () = ();
+
 /// The result of marshalling.
 pub type Sys<T> = Result<T, SystemException>;
 
