@@ -161,10 +161,12 @@ macro_rules! numeric {
                     simple_tc(TCKind::$kind)
                 }
 
+                #[inline]
                 fn write(v: &$ty, out: &mut OutStream<'_>) -> Sys<()> {
                     Ok(v.encode(out)?)
                 }
 
+                #[inline]
                 fn read(input: &mut InStream<'_>) -> Sys<$ty> {
                     input.read::<$ty>()
                 }
