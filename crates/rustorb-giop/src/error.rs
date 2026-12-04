@@ -49,6 +49,9 @@ pub enum Error {
     FragmentTooLarge(usize),
     /// GIOP 1.0 has no fragmentation.
     FragmentNotSupported,
+    /// The bytes given to start a request from are not the header of a
+    /// GIOP 1.2 request (`MessageEncoder::request_from_prefix`).
+    InvalidPrefix,
     /// A stringified IOR was malformed.
     InvalidIorString(&'static str),
     /// A `corbaloc:` or `corbaname:` URL was malformed, or had an unknown
@@ -93,6 +96,7 @@ impl fmt::Display for Error {
                 write!(f, "reassembled message of {n} bytes exceeds the limit")
             }
             Error::FragmentNotSupported => f.write_str("GIOP 1.0 does not support fragments"),
+            Error::InvalidPrefix => f.write_str("not the header of a GIOP 1.2 request"),
             Error::InvalidIorString(why) => write!(f, "invalid stringified IOR: {why}"),
             Error::InvalidObjectUrl(why) => write!(f, "invalid object URL: {why}"),
             Error::UnexpectedProfileTag(tag) => write!(f, "unexpected profile tag {tag}"),
