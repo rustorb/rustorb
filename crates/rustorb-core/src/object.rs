@@ -732,7 +732,29 @@ struct Endpoint {
     code_sets: Option<CodeSetComponentInfo>,
     /// `host`, `port` and `transport`, as the ORB pools connections by.
     key: EndpointKey,
+    /// The request headers last written to this address, by operation
+    /// ([`RequestPrefix`]): a request with the same header is started
+    /// from them, its request id changed.
+    prefixes: Mutex<Vec<RequestPrefix>>,
 }
+
+/// The message and request header of a GIOP 1.2 request to an
+/// [`Endpoint`], addressed by object key, with no service contexts but the
+/// code set one: all a later request with the same operation, flags and
+/// code sets writes again ([`MessageEncoder::request_from_prefix`]).
+struct RequestPrefix {
+    operation: Box<str>,
+    flags: u8,
+    version: Version,
+    order: rustorb_cdr::ByteOrder,
+    /// The code sets the context announced, `None` without one.
+    code_sets: Option<CodeSets>,
+    bytes: Box<[u8]>,
+}
+
+/// Prefixes kept per address: the operations of one object a program
+/// calls in turn.
+const PREFIXES: usize = 16;
 
 /// Every IIOP address in `ior` this ORB can use, in order: for each
 /// profile, its `giop:unix` sockets on this host (docs/unix-transport.md),
@@ -814,6 +836,7 @@ fn endpoints(ior: &Ior, can_tls: bool) -> Vec<Endpoint> {
                 transport,
                 object_key: iiop.object_key.clone(),
                 code_sets: code_sets.clone(),
+                prefixes: Mutex::new(Vec::new()),
             });
         }
     }
@@ -1443,7 +1466,22 @@ async fn attempt_on<A: WriteArgs + ?Sized>(
                 service_context: &contexts,
                 requesting_principal: &[],
             };
-            match encode_request(version, order, &header, *args, code_sets) {
+            // The header of the last such request, if this one has the same
+            // (most do: same object, operation and connection settings).
+            let reuse = (version >= Version::V1_2
+                && disposition == AddressingDisposition::Key
+                && x.contexts.is_empty()
+                && bidir.is_none())
+            .then(|| {
+                (
+                    *operation,
+                    flags,
+                    version,
+                    order,
+                    code_set_context.is_some().then_some(code_sets),
+                )
+            });
+            match encode_request_reusing(ep, reuse, version, order, &header, *args, code_sets) {
                 Ok(msg) if msg.len() > options.max_message_size => {
                     trace::warning!(
                         "request {operation:?} of {} bytes is over the largest GIOP message \
@@ -1735,6 +1773,60 @@ fn without_reply<A: ?Sized>(kind: &Kind<'_, A>, attempt: Attempt) -> Attempt {
 }
 
 /// The whole `Request` message, with the arguments `args` writes.
+/// [`encode_request`], starting from the request header kept in `ep` for
+/// `reuse` (operation, flags, version, byte order, code sets) if there is
+/// one, and keeping it there if not. `None`: a request whose header is not
+/// kept (service contexts of its own, or another addressing).
+#[allow(clippy::type_complexity)]
+fn encode_request_reusing<A: WriteArgs + ?Sized>(
+    ep: &Endpoint,
+    reuse: Option<(&str, u8, Version, rustorb_cdr::ByteOrder, Option<CodeSets>)>,
+    version: Version,
+    order: rustorb_cdr::ByteOrder,
+    header: &RequestParts<'_>,
+    args: Option<&A>,
+    code_sets: CodeSets,
+) -> Result<OutMessage, Exception> {
+    let Some((operation, flags, version_, order_, cs)) = reuse else {
+        return encode_request(version, order, header, args, code_sets);
+    };
+    let marshal =
+        || -> Exception { sys(SystemExceptionKind::MARSHAL, 0, CompletionStatus::No).into() };
+    let started = {
+        let prefixes = ep.prefixes.lock().unwrap();
+        prefixes
+            .iter()
+            .find(|p| {
+                &*p.operation == operation
+                    && p.flags == flags
+                    && p.version == version_
+                    && p.order == order_
+                    && p.code_sets == cs
+            })
+            .map(|p| MessageEncoder::request_from_prefix(&p.bytes, header.request_id))
+    };
+    let m = match started {
+        Some(m) => m.map_err(|_| marshal())?,
+        None => {
+            let m = MessageEncoder::request_parts(version, order, header).map_err(|_| marshal())?;
+            let mut prefixes = ep.prefixes.lock().unwrap();
+            if prefixes.len() >= PREFIXES {
+                prefixes.remove(0);
+            }
+            prefixes.push(RequestPrefix {
+                operation: operation.into(),
+                flags,
+                version: version_,
+                order: order_,
+                code_sets: cs,
+                bytes: m.header_bytes().into(),
+            });
+            m
+        }
+    };
+    finish_request(m, args, code_sets)
+}
+
 fn encode_request<A: WriteArgs + ?Sized>(
     version: Version,
     order: rustorb_cdr::ByteOrder,
@@ -1742,8 +1834,20 @@ fn encode_request<A: WriteArgs + ?Sized>(
     args: Option<&A>,
     code_sets: CodeSets,
 ) -> Result<OutMessage, Exception> {
-    let marshal = || sys(SystemExceptionKind::MARSHAL, 0, CompletionStatus::No).into();
-    let mut m = MessageEncoder::request_parts(version, order, header).map_err(|_| marshal())?;
+    let marshal =
+        || -> Exception { sys(SystemExceptionKind::MARSHAL, 0, CompletionStatus::No).into() };
+    let m = MessageEncoder::request_parts(version, order, header).map_err(|_| marshal())?;
+    finish_request(m, args, code_sets)
+}
+
+/// Writes the arguments of a request started in `m`, and ends it.
+fn finish_request<A: WriteArgs + ?Sized>(
+    mut m: MessageEncoder,
+    args: Option<&A>,
+    code_sets: CodeSets,
+) -> Result<OutMessage, Exception> {
+    let marshal =
+        || -> Exception { sys(SystemExceptionKind::MARSHAL, 0, CompletionStatus::No).into() };
     if let Some(args) = args {
         let mut out = OutStream {
             enc: m.body(),

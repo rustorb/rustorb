@@ -1054,3 +1054,47 @@ fn reply_header_not_replaced_under_a_valuetype() {
             .is_ok()
     );
 }
+
+/// A request started from the header bytes of another one, with a new
+/// request id, is the request that `request_parts` writes with that id;
+/// before GIOP 1.2 there is no prefix to start from.
+#[test]
+fn request_from_prefix_matches_request_parts() {
+    for version in VERSIONS {
+        for order in ORDERS {
+            for target in sample_targets() {
+                if version < Version::V1_2 && target.object_key().is_none() {
+                    continue;
+                }
+                let contexts = [code_sets(order)];
+                let groups: [&[ServiceContext]; 1] = [&contexts];
+                let parts = |request_id| RequestParts {
+                    request_id,
+                    response_flags: response_flags::SYNC_WITH_TARGET,
+                    target: target.as_ref(),
+                    operation: "op",
+                    service_context: &groups,
+                    requesting_principal: &[],
+                };
+                let first = MessageEncoder::request_parts(version, order, &parts(1)).unwrap();
+                let prefix = first.header_bytes().to_vec();
+                let from = MessageEncoder::request_from_prefix(&prefix, 0x0102_0304);
+                if version < Version::V1_2 {
+                    assert_eq!(from.unwrap_err(), Error::InvalidPrefix);
+                    continue;
+                }
+                let mut a = from.unwrap();
+                let mut b = MessageEncoder::request_parts(version, order, &parts(0x0102_0304))
+                    .unwrap();
+                a.body().write_u32(1);
+                b.body().write_u32(1);
+                assert_eq!(a.finish().unwrap(), b.finish().unwrap());
+            }
+        }
+    }
+    let reply = MessageEncoder::new(Version::V1_2, ByteOrder::Big, MsgType::Reply, false).unwrap();
+    assert_eq!(
+        MessageEncoder::request_from_prefix(reply.header_bytes(), 1).unwrap_err(),
+        Error::InvalidPrefix
+    );
+}

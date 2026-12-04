@@ -119,6 +119,48 @@ impl MessageEncoder {
         Ok(m)
     }
 
+    /// The bytes written so far. Right after [`request_parts`] (before
+    /// [`body`](Self::body)), they are the message header and the request
+    /// header, which [`request_from_prefix`] starts another request with.
+    ///
+    /// [`request_parts`]: Self::request_parts
+    /// [`request_from_prefix`]: Self::request_from_prefix
+    pub fn header_bytes(&self) -> &[u8] {
+        self.enc.as_bytes()
+    }
+
+    /// Starts a GIOP 1.2 (or later) `Request` from the header bytes of an
+    /// earlier one ([`header_bytes`](Self::header_bytes) right after
+    /// [`request_parts`](Self::request_parts)), with `request_id` in place
+    /// of its request id: the same request header to the same target, for
+    /// the cost of a copy.
+    pub fn request_from_prefix(prefix: &[u8], request_id: u32) -> Result<MessageEncoder> {
+        let header = MessageHeader::parse(prefix)?;
+        if header.msg_type != MsgType::Request || header.version < Version::V1_2 {
+            return Err(Error::InvalidPrefix);
+        }
+        // The request id comes right after the message header.
+        let at = MessageHeader::SIZE;
+        if prefix.len() < at + 8 {
+            return Err(Error::InvalidPrefix);
+        }
+        let order = header.byte_order;
+        let mut enc = Encoder::new(order, header.version.cdr_version());
+        enc.reserve(prefix.len().max(192) + 64);
+        enc.write_octets(prefix);
+        let id = match order {
+            ByteOrder::Big => request_id.to_be_bytes(),
+            ByteOrder::Little => request_id.to_le_bytes(),
+        };
+        enc.as_bytes_mut()[at..at + 4].copy_from_slice(&id);
+        Ok(MessageEncoder {
+            enc,
+            version: header.version,
+            align_body: true,
+            body_start: None,
+        })
+    }
+
     /// Starts a `Reply`.
     pub fn reply(
         version: Version,
