@@ -42,6 +42,8 @@ struct LoadServant {
     peer: OnceLock<ObjectRef>,
     calls: AtomicUsize,
     oneways: AtomicUsize,
+    /// The arguments of `post`, in the order the servant got them.
+    posted: std::sync::Mutex<Vec<u32>>,
 }
 
 impl Servant for LoadServant {
@@ -100,7 +102,8 @@ impl Servant for LoadServant {
                 Ok(())
             }
             "post" => {
-                let _ = input.read::<u32>()?;
+                let v = input.read::<u32>()?;
+                self.posted.lock().unwrap().push(v);
                 self.oneways.fetch_add(1, Ordering::Relaxed);
                 Ok(())
             }
@@ -418,6 +421,41 @@ fn many_threads_share_one_connection() {
 /// a long upcall is read once the thread has been busy for the follow
 /// linger (1 ms) and runs on another thread, instead of waiting for the
 /// long one to end (docs/read-ownership.md).
+/// Requests that stream in on one connection go to its queue and a pool
+/// thread (docs/oneway-pipeline.md): the servant still gets them in the
+/// order they were sent, and a call sent after them replies after they
+/// ran.
+#[test]
+fn streamed_requests_run_in_the_order_they_were_sent() {
+    let server = Orb::with_options(server_options(0)).unwrap();
+    let servant = Arc::new(LoadServant::default());
+    let obj = serve(&server, servant.clone());
+    let client = Orb::with_options(client_options()).unwrap();
+    let obj = remote(&client, &server, &obj);
+    const N: u32 = 20_000;
+    for round in 0..3 {
+        servant.posted.lock().unwrap().clear();
+        for i in 0..N {
+            obj.request("post")
+                .args(move |out| {
+                    out.write_u32(i);
+                    Ok(())
+                })
+                .send_oneway()
+                .unwrap();
+        }
+        assert_eq!(echo_long(&obj, round).unwrap(), round);
+        let posted = servant.posted.lock().unwrap().clone();
+        assert_eq!(posted.len(), N as usize, "round {round}");
+        assert!(
+            posted.iter().copied().eq(0..N),
+            "round {round}: out of order"
+        );
+    }
+    client.destroy().unwrap();
+    server.destroy().unwrap();
+}
+
 #[test]
 fn a_long_call_does_not_hold_up_the_calls_behind_it() {
     let server = Orb::with_options(server_options(0)).unwrap();
