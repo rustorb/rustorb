@@ -18,7 +18,7 @@ use crate::pi::{
     self, ClientEnding, ClientRequest, ClientRequestInfo, DiiParams, Interceptors, sync_scope,
 };
 use crate::policy;
-use crate::server::{Direct, Server};
+use crate::server::{Direct, Server, WeakTypedTarget};
 use crate::stats::{self, Counter};
 use crate::stream::{InStream, OutStream, marshal};
 use crate::trace;
@@ -55,6 +55,9 @@ struct Targets {
     ior: Arc<Ior>,
     can_tls: bool,
     endpoints: Arc<[Arc<Endpoint>]>,
+    /// The servant side of the first endpoint when it is this process,
+    /// for [`ObjectRef::call_typed`]: found once, kept while it works.
+    local: Option<WeakTypedTarget>,
 }
 
 impl fmt::Debug for ObjectRef {
@@ -122,6 +125,7 @@ impl ObjectRef {
             ior: Arc::clone(ior),
             can_tls,
             endpoints: Arc::clone(&endpoints),
+            local: None,
         });
         endpoints
     }
@@ -347,18 +351,49 @@ impl ObjectRef {
             return Ok(false);
         }
         let ior = self.current_target();
-        let targets = self.targets(&ior);
-        let Some(ep) = targets.first() else {
-            return Ok(false);
+        let cached = self
+            .targets
+            .lock()
+            .unwrap()
+            .as_ref()
+            .filter(|t| Arc::ptr_eq(&t.ior, &ior))
+            .and_then(|t| t.local.as_ref().and_then(WeakTypedTarget::upgrade));
+        let target = match cached {
+            Some(target) => target,
+            None => {
+                let targets = self.targets(&ior);
+                let Some(ep) = targets.first() else {
+                    return Ok(false);
+                };
+                let Some(server) = self.orb.local_server(&ep.host, ep.port, ep.transport) else {
+                    return Ok(false);
+                };
+                let Some(target) = server.typed_target(&ep.object_key) else {
+                    return Ok(false);
+                };
+                self.keep_typed_target(&ior, Some(target.downgrade()));
+                target
+            }
         };
-        let Some(server) = self.orb.local_server(&ep.host, ep.port, ep.transport) else {
-            return Ok(false);
-        };
-        let done = server.call_typed(&ep.object_key, operation, call)?;
+        let done = target
+            .server
+            .call_typed(&self.orb, &target.poa, &target.id, operation, call)?;
         if done {
             stats::count(Counter::local_typed);
+        } else {
+            // Found again on the next call: the POA may have been
+            // destroyed, or the object deactivated.
+            self.keep_typed_target(&ior, None);
         }
         Ok(done)
+    }
+
+    fn keep_typed_target(&self, ior: &Arc<Ior>, local: Option<WeakTypedTarget>) {
+        if let Some(t) = &mut *self.targets.lock().unwrap() {
+            if Arc::ptr_eq(&t.ior, ior) {
+                t.local = local;
+            }
+        }
     }
 
     fn current_target(&self) -> Arc<Ior> {

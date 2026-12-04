@@ -1354,7 +1354,7 @@ impl PoaInner {
             }
             if retain {
                 if let Some(servant) = st.active.get(id).cloned() {
-                    return Ok(self.resolved(&mut st, server, id, servant));
+                    return Ok(self.resolved(&mut st, server, Arc::from(id), servant));
                 }
             }
             match self.policies.request_processing {
@@ -1403,7 +1403,9 @@ impl PoaInner {
                         return Err(no_such_object().into());
                     }
                     match self.activate(&mut st, id.to_vec(), Arc::clone(&servant)) {
-                        Ok(()) => return Ok(self.resolved(&mut st, server, id, servant)),
+                        Ok(()) => {
+                            return Ok(self.resolved(&mut st, server, Arc::from(id), servant));
+                        }
                         // Activated by the application meanwhile.
                         Err(PoaError::ObjectAlreadyActive) => continue,
                         Err(_) => {
@@ -1425,7 +1427,7 @@ impl PoaInner {
     pub(crate) fn resolve_active(
         self: &Arc<Self>,
         server: &Arc<Server>,
-        id: &[u8],
+        id: &Arc<[u8]>,
     ) -> Option<Resolved> {
         if self.policies.servant_retention != ServantRetention::Retain {
             return None;
@@ -1434,18 +1436,17 @@ impl PoaInner {
         if st.destroyed {
             return None;
         }
-        let servant = st.active.get(id).cloned()?;
-        Some(self.resolved(&mut st, server, id, servant))
+        let servant = st.active.get(&**id).cloned()?;
+        Some(self.resolved(&mut st, server, Arc::clone(id), servant))
     }
 
     fn resolved(
         self: &Arc<Self>,
         st: &mut PoaState,
         server: &Arc<Server>,
-        id: &[u8],
+        id: Arc<[u8]>,
         servant: Arc<dyn Servant>,
     ) -> Resolved {
-        let id: Arc<[u8]> = Arc::from(id);
         *st.running.entry(Arc::clone(&id)).or_insert(0) += 1;
         Resolved {
             servant,

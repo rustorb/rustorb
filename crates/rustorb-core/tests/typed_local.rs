@@ -253,6 +253,56 @@ fn a_deactivated_object_goes_the_usual_way() {
     orb.destroy().unwrap();
 }
 
+/// The reference keeps the POA and ObjectId it found between calls: a
+/// call after the object was deactivated and activated again, or after its
+/// POA was destroyed and created again, still finds the servant of now.
+#[test]
+fn the_kept_target_follows_the_object() {
+    let _serial = serial();
+    let (orb, _adder, obj, poa) = setup(&[]);
+    assert_eq!(add(&obj, 1, &[2]), (Ok(3), true));
+    poa.deactivate_object(b"adder").unwrap();
+    let (r, typed) = add(&obj, 1, &[]);
+    assert!(!typed);
+    assert!(r.unwrap_err().is(SystemExceptionKind::OBJECT_NOT_EXIST));
+    let again = Arc::new(Adder {
+        seen: Mutex::new(None),
+        poa: Mutex::new(None),
+    });
+    poa.activate_object_with_id(b"adder", again).unwrap();
+    assert_eq!(add(&obj, 1, &[2]), (Ok(3), true));
+
+    // The same POA name and policies (PERSISTENT, USER_ID): the same key.
+    let root = orb.root_poa().unwrap();
+    poa.destroy(false, true).unwrap();
+    let poa = root
+        .create_poa(
+            "typed",
+            Some(&root.the_poa_manager()),
+            &[
+                Policy::Lifespan(Lifespan::Persistent),
+                Policy::IdAssignment(IdAssignment::User),
+            ],
+        )
+        .unwrap();
+    let third = Arc::new(Adder {
+        seen: Mutex::new(None),
+        poa: Mutex::new(Some(poa.clone())),
+    });
+    poa.activate_object_with_id(b"adder", third.clone())
+        .unwrap();
+    let ((r, typed), n) = typed_calls(|| add(&obj, 4, &[5]));
+    assert_eq!(r.unwrap(), 9);
+    // The first call after the POA came back may take the usual path (it
+    // drops the old target); the next is typed again, on the new servant.
+    let ((r, typed2), _) = typed_calls(|| add(&obj, 4, &[5]));
+    assert_eq!(r.unwrap(), 9);
+    assert!(typed2, "typed {typed} n {n}");
+    assert_eq!(third.seen.lock().unwrap().as_deref(), Some(&b"adder"[..]));
+    *third.poa.lock().unwrap() = None;
+    orb.destroy().unwrap();
+}
+
 #[test]
 fn a_reference_to_another_process_goes_the_usual_way() {
     let _serial = serial();
