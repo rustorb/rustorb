@@ -167,6 +167,17 @@ impl<'a> Decoder<'a> {
     #[inline]
     pub fn align(&mut self, align: usize) -> Result<()> {
         let align = align.min(self.encoding.max_align());
+        // Most of the time no valuetype was read (no chunks) and the
+        // message was not joined from fragments (no segments): the
+        // padding is the low bits of the stream offset. Called for every
+        // number read, so kept to a mask and a bounds check.
+        if self.values.is_none() && self.segments.is_empty() && align.is_power_of_two() {
+            let rem = (self.base + self.pos).wrapping_sub(self.origin) & (align - 1);
+            if rem != 0 {
+                self.read_octets_raw(align - rem)?;
+            }
+            return Ok(());
+        }
         loop {
             self.chunk_boundary()?;
             let rem = self.position().wrapping_sub(self.origin) % align;
