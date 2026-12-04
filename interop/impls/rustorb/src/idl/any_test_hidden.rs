@@ -2,7 +2,7 @@
 //
 // This file is not covered by the license of rustorb-idl.
 
-const _: () = ::rustorb_core::idl::GENERATED_CODE_VERSION_1;
+const _: () = ::rustorb_core::idl::GENERATED_CODE_VERSION_2;
 
 pub mod any_test_hidden {
     /// IDL typedef `AnyTestHidden::PointSeq`.
