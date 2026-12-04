@@ -2,7 +2,7 @@
 //
 // This file is not covered by the license of rustorb-idl.
 
-const _: () = ::rustorb_core::idl::GENERATED_CODE_VERSION_1;
+const _: () = ::rustorb_core::idl::GENERATED_CODE_VERSION_2;
 
 pub mod value_test {
     /// The state of the IDL valuetype `ValueTest::Point`.
@@ -1028,6 +1028,18 @@ pub mod value_test {
         /// `count`.
         #[allow(clippy::type_complexity)]
         pub fn count(&self) -> Result<i32, ::rustorb_core::SystemException> {
+            let mut call = __CounterCountCall { ret: None };
+            if self.0.call_typed("count", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
             let request = self.0.request("count");
             let reply = request
                 .invoke()
@@ -1051,6 +1063,21 @@ pub mod value_test {
                 <::rustorb_core::idl::Long as ::rustorb_core::idl::IdlType>::read(&mut input)?;
             Ok(ret)
         }
+    }
+
+    /// The arguments and result of `Counter::count` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __CounterCountCall {
+        pub(crate) ret: Option<Result<i32, ::rustorb_core::SystemException>>,
     }
 
     impl ::rustorb_core::idl::IdlType for Counter {
@@ -1154,6 +1181,24 @@ pub mod value_test {
                     Ok(())
                 }
                 _ => Err(::rustorb_core::idl::unknown_operation()),
+            }
+        }
+
+        #[allow(unused_variables)]
+        fn call_typed(
+            &self,
+            operation: &str,
+            call: &mut dyn ::std::any::Any,
+        ) -> Result<bool, ::rustorb_core::SystemException> {
+            match operation {
+                "count" => {
+                    let Some(call) = call.downcast_mut::<__CounterCountCall>() else {
+                        return Ok(false);
+                    };
+                    call.ret = Some(self.0.count());
+                    Ok(true)
+                }
+                _ => Ok(false),
             }
         }
     }
@@ -1610,6 +1655,21 @@ pub mod value_test {
         /// `echo_pair`.
         #[allow(clippy::type_complexity)]
         pub fn echo_pair(&self, p: &Pair) -> Result<Pair, ::rustorb_core::SystemException> {
+            let mut call = __ValueEchoEchoPairCall {
+                p: p as *const _,
+                ret: None,
+            };
+            if self.0.call_typed("echo_pair", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
             let request = self.0.request("echo_pair").args(|out| {
                 <Pair as ::rustorb_core::idl::IdlType>::write(p, out)?;
                 Ok(())
@@ -1721,6 +1781,21 @@ pub mod value_test {
             &self,
             s: &[::std::option::Option<Point>],
         ) -> Result<PointSeq, ::rustorb_core::SystemException> {
+            let mut call = __ValueEchoEchoPointsCall {
+                s: s as *const _,
+                ret: None,
+            };
+            if self.0.call_typed("echo_points", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
             let request = self.0.request("echo_points").args(|out| {
                 <alias::PointSeq as ::rustorb_core::idl::IdlType>::write(s, out)?;
                 Ok(())
@@ -1951,6 +2026,21 @@ pub mod value_test {
             &self,
             a: &::rustorb_core::Any,
         ) -> Result<::rustorb_core::Any, ::rustorb_core::SystemException> {
+            let mut call = __ValueEchoEchoAnyCall {
+                a: a as *const _,
+                ret: None,
+            };
+            if self.0.call_typed("echo_any", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
             let request = self.0.request("echo_any").args(|out| {
                 <::rustorb_core::idl::Any as ::rustorb_core::idl::IdlType>::write(a, out)?;
                 Ok(())
@@ -2103,6 +2193,23 @@ pub mod value_test {
             &self,
             balance: i32,
         ) -> Result<::std::option::Option<Account>, ::rustorb_core::SystemException> {
+            let mut call = __ValueEchoMakeAccountCall {
+                balance: Some(balance),
+                ret: None,
+            };
+            if self.0.call_typed("make_account", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
+            #[allow(clippy::unnecessary_literal_unwrap)]
+            let balance = call.balance.take().unwrap();
             let request = self.0.request("make_account").args(|out| {
                 <::rustorb_core::idl::Long as ::rustorb_core::idl::IdlType>::write(&balance, out)?;
                 Ok(())
@@ -2149,6 +2256,71 @@ pub mod value_test {
             request.send_oneway().await?;
             Ok(())
         }
+    }
+
+    /// The arguments and result of `ValueEcho::echo_pair` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __ValueEchoEchoPairCall {
+        pub(crate) p: *const Pair,
+        pub(crate) ret: Option<Result<Pair, ::rustorb_core::SystemException>>,
+    }
+
+    /// The arguments and result of `ValueEcho::echo_points` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __ValueEchoEchoPointsCall {
+        pub(crate) s: *const [::std::option::Option<Point>],
+        pub(crate) ret: Option<Result<PointSeq, ::rustorb_core::SystemException>>,
+    }
+
+    /// The arguments and result of `ValueEcho::echo_any` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __ValueEchoEchoAnyCall {
+        pub(crate) a: *const ::rustorb_core::Any,
+        pub(crate) ret: Option<Result<::rustorb_core::Any, ::rustorb_core::SystemException>>,
+    }
+
+    /// The arguments and result of `ValueEcho::make_account` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __ValueEchoMakeAccountCall {
+        pub(crate) balance: Option<i32>,
+        pub(crate) ret:
+            Option<Result<::std::option::Option<Account>, ::rustorb_core::SystemException>>,
     }
 
     impl ::rustorb_core::idl::IdlType for ValueEcho {
@@ -2463,6 +2635,54 @@ pub mod value_test {
                     Ok(())
                 }
                 _ => Err(::rustorb_core::idl::unknown_operation()),
+            }
+        }
+
+        #[allow(unused_variables)]
+        fn call_typed(
+            &self,
+            operation: &str,
+            call: &mut dyn ::std::any::Any,
+        ) -> Result<bool, ::rustorb_core::SystemException> {
+            match operation {
+                "echo_pair" => {
+                    let Some(call) = call.downcast_mut::<__ValueEchoEchoPairCall>() else {
+                        return Ok(false);
+                    };
+                    // SAFETY: the stub's argument, alive while it waits for this call.
+                    let p = unsafe { &*call.p };
+                    call.ret = Some(self.0.echo_pair(p));
+                    Ok(true)
+                }
+                "echo_points" => {
+                    let Some(call) = call.downcast_mut::<__ValueEchoEchoPointsCall>() else {
+                        return Ok(false);
+                    };
+                    // SAFETY: the stub's argument, alive while it waits for this call.
+                    let s = unsafe { &*call.s };
+                    call.ret = Some(self.0.echo_points(s));
+                    Ok(true)
+                }
+                "echo_any" => {
+                    let Some(call) = call.downcast_mut::<__ValueEchoEchoAnyCall>() else {
+                        return Ok(false);
+                    };
+                    // SAFETY: the stub's argument, alive while it waits for this call.
+                    let a = unsafe { &*call.a };
+                    call.ret = Some(self.0.echo_any(a));
+                    Ok(true)
+                }
+                "make_account" => {
+                    let Some(call) = call.downcast_mut::<__ValueEchoMakeAccountCall>() else {
+                        return Ok(false);
+                    };
+                    let Some(balance) = call.balance.take() else {
+                        return Ok(false);
+                    };
+                    call.ret = Some(self.0.make_account(balance));
+                    Ok(true)
+                }
+                _ => Ok(false),
             }
         }
     }

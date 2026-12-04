@@ -2,7 +2,7 @@
 //
 // This file is not covered by the license of rustorb-idl.
 
-const _: () = ::rustorb_core::idl::GENERATED_CODE_VERSION_1;
+const _: () = ::rustorb_core::idl::GENERATED_CODE_VERSION_2;
 
 pub mod poa_probe {
     /// IDL typedef `PoaProbe::StringSeq`.
@@ -135,6 +135,23 @@ pub mod poa_probe {
         /// `work`.
         #[allow(clippy::type_complexity)]
         pub fn work(&self, ms: i32) -> Result<CallInfo, ::rustorb_core::SystemException> {
+            let mut call = __TargetWorkCall {
+                ms: Some(ms),
+                ret: None,
+            };
+            if self.0.call_typed("work", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
+            #[allow(clippy::unnecessary_literal_unwrap)]
+            let ms = call.ms.take().unwrap();
             let request = self.0.request("work").args(|out| {
                 <::rustorb_core::idl::Long as ::rustorb_core::idl::IdlType>::write(&ms, out)?;
                 Ok(())
@@ -238,6 +255,22 @@ pub mod poa_probe {
             request.send_oneway().await?;
             Ok(())
         }
+    }
+
+    /// The arguments and result of `Target::work` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __TargetWorkCall {
+        pub(crate) ms: Option<i32>,
+        pub(crate) ret: Option<Result<CallInfo, ::rustorb_core::SystemException>>,
     }
 
     impl ::rustorb_core::idl::IdlType for Target {
@@ -374,6 +407,27 @@ pub mod poa_probe {
                     Ok(())
                 }
                 _ => Err(::rustorb_core::idl::unknown_operation()),
+            }
+        }
+
+        #[allow(unused_variables)]
+        fn call_typed(
+            &self,
+            operation: &str,
+            call: &mut dyn ::std::any::Any,
+        ) -> Result<bool, ::rustorb_core::SystemException> {
+            match operation {
+                "work" => {
+                    let Some(call) = call.downcast_mut::<__TargetWorkCall>() else {
+                        return Ok(false);
+                    };
+                    let Some(ms) = call.ms.take() else {
+                        return Ok(false);
+                    };
+                    call.ret = Some(self.0.work(ms));
+                    Ok(true)
+                }
+                _ => Ok(false),
             }
         }
     }
@@ -899,6 +953,23 @@ pub mod poa_probe {
             poa: &str,
             oid: &str,
         ) -> Result<::std::string::String, control::ReferenceError> {
+            let mut call = __ControlReferenceCall {
+                poa: poa as *const _,
+                oid: oid as *const _,
+                ret: None,
+            };
+            if self.0.call_typed("reference", &mut call).map_err(|e| {
+                control::ReferenceError::from_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    )
+                    .into())
+                });
+            }
             let request = self.0.request("reference").args(|out| {
                 <::rustorb_core::idl::String as ::rustorb_core::idl::IdlType>::write(poa, out)?;
                 <::rustorb_core::idl::String as ::rustorb_core::idl::IdlType>::write(oid, out)?;
@@ -938,6 +1009,22 @@ pub mod poa_probe {
         /// `set_state`.
         #[allow(clippy::type_complexity)]
         pub fn set_state(&self, state: &str) -> Result<(), control::SetStateError> {
+            let mut call = __ControlSetStateCall {
+                state: state as *const _,
+                ret: None,
+            };
+            if self.0.call_typed("set_state", &mut call).map_err(|e| {
+                control::SetStateError::from_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    )
+                    .into())
+                });
+            }
             let request = self.0.request("set_state").args(|out| {
                 <::rustorb_core::idl::String as ::rustorb_core::idl::IdlType>::write(state, out)?;
                 Ok(())
@@ -969,6 +1056,29 @@ pub mod poa_probe {
             poa: &str,
             oid: &str,
         ) -> Result<(), control::DeactivateObjectError> {
+            let mut call = __ControlDeactivateObjectCall {
+                poa: poa as *const _,
+                oid: oid as *const _,
+                ret: None,
+            };
+            if self
+                .0
+                .call_typed("deactivate_object", &mut call)
+                .map_err(|e| {
+                    control::DeactivateObjectError::from_exception(
+                        ::rustorb_core::Exception::System(e),
+                    )
+                })?
+            {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    )
+                    .into())
+                });
+            }
             let request = self.0.request("deactivate_object").args(|out| {
                 <::rustorb_core::idl::String as ::rustorb_core::idl::IdlType>::write(poa, out)?;
                 <::rustorb_core::idl::String as ::rustorb_core::idl::IdlType>::write(oid, out)?;
@@ -1006,6 +1116,29 @@ pub mod poa_probe {
             poa: &str,
             oid: &str,
         ) -> Result<(), control::ActivateObjectError> {
+            let mut call = __ControlActivateObjectCall {
+                poa: poa as *const _,
+                oid: oid as *const _,
+                ret: None,
+            };
+            if self
+                .0
+                .call_typed("activate_object", &mut call)
+                .map_err(|e| {
+                    control::ActivateObjectError::from_exception(::rustorb_core::Exception::System(
+                        e,
+                    ))
+                })?
+            {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    )
+                    .into())
+                });
+            }
             let request = self.0.request("activate_object").args(|out| {
                 <::rustorb_core::idl::String as ::rustorb_core::idl::IdlType>::write(poa, out)?;
                 <::rustorb_core::idl::String as ::rustorb_core::idl::IdlType>::write(oid, out)?;
@@ -1039,6 +1172,22 @@ pub mod poa_probe {
         /// `destroy_poa`.
         #[allow(clippy::type_complexity)]
         pub fn destroy_poa(&self, poa: &str) -> Result<(), control::DestroyPoaError> {
+            let mut call = __ControlDestroyPoaCall {
+                poa: poa as *const _,
+                ret: None,
+            };
+            if self.0.call_typed("destroy_poa", &mut call).map_err(|e| {
+                control::DestroyPoaError::from_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    )
+                    .into())
+                });
+            }
             let request = self.0.request("destroy_poa").args(|out| {
                 <::rustorb_core::idl::String as ::rustorb_core::idl::IdlType>::write(poa, out)?;
                 Ok(())
@@ -1066,6 +1215,18 @@ pub mod poa_probe {
         /// `events`.
         #[allow(clippy::type_complexity)]
         pub fn events(&self) -> Result<StringSeq, ::rustorb_core::SystemException> {
+            let mut call = __ControlEventsCall { ret: None };
+            if self.0.call_typed("events", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
             let request = self.0.request("events");
             let reply = request
                 .invoke()
@@ -1094,6 +1255,27 @@ pub mod poa_probe {
             &self,
             wait_for_completion: bool,
         ) -> Result<::std::string::String, ::rustorb_core::SystemException> {
+            let mut call = __ControlShutdownInsideCall {
+                wait_for_completion: Some(wait_for_completion),
+                ret: None,
+            };
+            if self
+                .0
+                .call_typed("shutdown_inside", &mut call)
+                .map_err(|e| {
+                    ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+                })?
+            {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
+            #[allow(clippy::unnecessary_literal_unwrap)]
+            let wait_for_completion = call.wait_for_completion.take().unwrap();
             let request = self.0.request("shutdown_inside").args(|out| {
                 <::rustorb_core::idl::Boolean as ::rustorb_core::idl::IdlType>::write(
                     &wait_for_completion,
@@ -1136,6 +1318,27 @@ pub mod poa_probe {
         /// `shutdown_later`.
         #[allow(clippy::type_complexity)]
         pub fn shutdown_later(&self, delay_ms: i32) -> Result<(), ::rustorb_core::SystemException> {
+            let mut call = __ControlShutdownLaterCall {
+                delay_ms: Some(delay_ms),
+                ret: None,
+            };
+            if self
+                .0
+                .call_typed("shutdown_later", &mut call)
+                .map_err(|e| {
+                    ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+                })?
+            {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
+            #[allow(clippy::unnecessary_literal_unwrap)]
+            let delay_ms = call.delay_ms.take().unwrap();
             let request = self.0.request("shutdown_later").args(|out| {
                 <::rustorb_core::idl::Long as ::rustorb_core::idl::IdlType>::write(&delay_ms, out)?;
                 Ok(())
@@ -1162,6 +1365,136 @@ pub mod poa_probe {
                 .map_err(::rustorb_core::idl::system_exception)?;
             Ok(())
         }
+    }
+
+    /// The arguments and result of `Control::reference` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __ControlReferenceCall {
+        pub(crate) poa: *const str,
+        pub(crate) oid: *const str,
+        pub(crate) ret: Option<Result<::std::string::String, control::ReferenceError>>,
+    }
+
+    /// The arguments and result of `Control::set_state` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __ControlSetStateCall {
+        pub(crate) state: *const str,
+        pub(crate) ret: Option<Result<(), control::SetStateError>>,
+    }
+
+    /// The arguments and result of `Control::deactivate_object` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __ControlDeactivateObjectCall {
+        pub(crate) poa: *const str,
+        pub(crate) oid: *const str,
+        pub(crate) ret: Option<Result<(), control::DeactivateObjectError>>,
+    }
+
+    /// The arguments and result of `Control::activate_object` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __ControlActivateObjectCall {
+        pub(crate) poa: *const str,
+        pub(crate) oid: *const str,
+        pub(crate) ret: Option<Result<(), control::ActivateObjectError>>,
+    }
+
+    /// The arguments and result of `Control::destroy_poa` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __ControlDestroyPoaCall {
+        pub(crate) poa: *const str,
+        pub(crate) ret: Option<Result<(), control::DestroyPoaError>>,
+    }
+
+    /// The arguments and result of `Control::events` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __ControlEventsCall {
+        pub(crate) ret: Option<Result<StringSeq, ::rustorb_core::SystemException>>,
+    }
+
+    /// The arguments and result of `Control::shutdown_inside` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __ControlShutdownInsideCall {
+        pub(crate) wait_for_completion: Option<bool>,
+        pub(crate) ret: Option<Result<::std::string::String, ::rustorb_core::SystemException>>,
+    }
+
+    /// The arguments and result of `Control::shutdown_later` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __ControlShutdownLaterCall {
+        pub(crate) delay_ms: Option<i32>,
+        pub(crate) ret: Option<Result<(), ::rustorb_core::SystemException>>,
     }
 
     impl ::rustorb_core::idl::IdlType for Control {
@@ -1376,6 +1709,95 @@ pub mod poa_probe {
                     Ok(())
                 }
                 _ => Err(::rustorb_core::idl::unknown_operation()),
+            }
+        }
+
+        #[allow(unused_variables)]
+        fn call_typed(
+            &self,
+            operation: &str,
+            call: &mut dyn ::std::any::Any,
+        ) -> Result<bool, ::rustorb_core::SystemException> {
+            match operation {
+                "reference" => {
+                    let Some(call) = call.downcast_mut::<__ControlReferenceCall>() else {
+                        return Ok(false);
+                    };
+                    // SAFETY: the stub's argument, alive while it waits for this call.
+                    let poa = unsafe { &*call.poa };
+                    // SAFETY: the stub's argument, alive while it waits for this call.
+                    let oid = unsafe { &*call.oid };
+                    call.ret = Some(self.0.reference(poa, oid));
+                    Ok(true)
+                }
+                "set_state" => {
+                    let Some(call) = call.downcast_mut::<__ControlSetStateCall>() else {
+                        return Ok(false);
+                    };
+                    // SAFETY: the stub's argument, alive while it waits for this call.
+                    let state = unsafe { &*call.state };
+                    call.ret = Some(self.0.set_state(state));
+                    Ok(true)
+                }
+                "deactivate_object" => {
+                    let Some(call) = call.downcast_mut::<__ControlDeactivateObjectCall>() else {
+                        return Ok(false);
+                    };
+                    // SAFETY: the stub's argument, alive while it waits for this call.
+                    let poa = unsafe { &*call.poa };
+                    // SAFETY: the stub's argument, alive while it waits for this call.
+                    let oid = unsafe { &*call.oid };
+                    call.ret = Some(self.0.deactivate_object(poa, oid));
+                    Ok(true)
+                }
+                "activate_object" => {
+                    let Some(call) = call.downcast_mut::<__ControlActivateObjectCall>() else {
+                        return Ok(false);
+                    };
+                    // SAFETY: the stub's argument, alive while it waits for this call.
+                    let poa = unsafe { &*call.poa };
+                    // SAFETY: the stub's argument, alive while it waits for this call.
+                    let oid = unsafe { &*call.oid };
+                    call.ret = Some(self.0.activate_object(poa, oid));
+                    Ok(true)
+                }
+                "destroy_poa" => {
+                    let Some(call) = call.downcast_mut::<__ControlDestroyPoaCall>() else {
+                        return Ok(false);
+                    };
+                    // SAFETY: the stub's argument, alive while it waits for this call.
+                    let poa = unsafe { &*call.poa };
+                    call.ret = Some(self.0.destroy_poa(poa));
+                    Ok(true)
+                }
+                "events" => {
+                    let Some(call) = call.downcast_mut::<__ControlEventsCall>() else {
+                        return Ok(false);
+                    };
+                    call.ret = Some(self.0.events());
+                    Ok(true)
+                }
+                "shutdown_inside" => {
+                    let Some(call) = call.downcast_mut::<__ControlShutdownInsideCall>() else {
+                        return Ok(false);
+                    };
+                    let Some(wait_for_completion) = call.wait_for_completion.take() else {
+                        return Ok(false);
+                    };
+                    call.ret = Some(self.0.shutdown_inside(wait_for_completion));
+                    Ok(true)
+                }
+                "shutdown_later" => {
+                    let Some(call) = call.downcast_mut::<__ControlShutdownLaterCall>() else {
+                        return Ok(false);
+                    };
+                    let Some(delay_ms) = call.delay_ms.take() else {
+                        return Ok(false);
+                    };
+                    call.ret = Some(self.0.shutdown_later(delay_ms));
+                    Ok(true)
+                }
+                _ => Ok(false),
             }
         }
     }

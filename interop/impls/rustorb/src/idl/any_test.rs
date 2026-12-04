@@ -2,7 +2,7 @@
 //
 // This file is not covered by the license of rustorb-idl.
 
-const _: () = ::rustorb_core::idl::GENERATED_CODE_VERSION_1;
+const _: () = ::rustorb_core::idl::GENERATED_CODE_VERSION_2;
 
 pub mod any_test {
     /// IDL struct `AnyTest::Point`.
@@ -461,6 +461,21 @@ pub mod any_test {
             &self,
             a: &::rustorb_core::Any,
         ) -> Result<::rustorb_core::Any, ::rustorb_core::SystemException> {
+            let mut call = __AnyEchoEchoCall {
+                a: a as *const _,
+                ret: None,
+            };
+            if self.0.call_typed("echo", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
             let request = self.0.request("echo").args(|out| {
                 <::rustorb_core::idl::Any as ::rustorb_core::idl::IdlType>::write(a, out)?;
                 Ok(())
@@ -498,6 +513,21 @@ pub mod any_test {
             &self,
             name: &str,
         ) -> Result<::rustorb_core::Any, ::rustorb_core::SystemException> {
+            let mut call = __AnyEchoMakeCall {
+                name: name as *const _,
+                ret: None,
+            };
+            if self.0.call_typed("make", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
             let request = self.0.request("make").args(|out| {
                 <::rustorb_core::idl::String as ::rustorb_core::idl::IdlType>::write(name, out)?;
                 Ok(())
@@ -536,6 +566,22 @@ pub mod any_test {
             name: &str,
             a: &::rustorb_core::Any,
         ) -> Result<bool, ::rustorb_core::SystemException> {
+            let mut call = __AnyEchoCheckCall {
+                name: name as *const _,
+                a: a as *const _,
+                ret: None,
+            };
+            if self.0.call_typed("check", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
             let request = self.0.request("check").args(|out| {
                 <::rustorb_core::idl::String as ::rustorb_core::idl::IdlType>::write(name, out)?;
                 <::rustorb_core::idl::Any as ::rustorb_core::idl::IdlType>::write(a, out)?;
@@ -579,6 +625,22 @@ pub mod any_test {
             name: &str,
             c: &mut ::rustorb_core::Any,
         ) -> Result<::rustorb_core::Any, ::rustorb_core::SystemException> {
+            let mut call = __AnyEchoOutInoutCall {
+                name: name as *const _,
+                c: &mut *c as *mut _,
+                ret: None,
+            };
+            if self.0.call_typed("out_inout", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
             let request = self.0.request("out_inout").args(|out| {
                 <::rustorb_core::idl::String as ::rustorb_core::idl::IdlType>::write(name, out)?;
                 <::rustorb_core::idl::Any as ::rustorb_core::idl::IdlType>::write(&*c, out)?;
@@ -621,6 +683,21 @@ pub mod any_test {
             &self,
             tc: &::rustorb_core::TypeCode,
         ) -> Result<::rustorb_core::TypeCode, ::rustorb_core::SystemException> {
+            let mut call = __AnyEchoEchoTcCall {
+                tc: tc as *const _,
+                ret: None,
+            };
+            if self.0.call_typed("echo_tc", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
             let request = self.0.request("echo_tc").args(|out| {
                 <::rustorb_core::idl::TypeCodeType as ::rustorb_core::idl::IdlType>::write(
                     tc, out,
@@ -666,6 +743,21 @@ pub mod any_test {
             &self,
             name: &str,
         ) -> Result<::rustorb_core::TypeCode, ::rustorb_core::SystemException> {
+            let mut call = __AnyEchoMakeTcCall {
+                name: name as *const _,
+                ret: None,
+            };
+            if self.0.call_typed("make_tc", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
             let request = self.0.request("make_tc").args(|out| {
                 <::rustorb_core::idl::String as ::rustorb_core::idl::IdlType>::write(name, out)?;
                 Ok(())
@@ -708,6 +800,22 @@ pub mod any_test {
             name: &str,
             tc: &::rustorb_core::TypeCode,
         ) -> Result<bool, ::rustorb_core::SystemException> {
+            let mut call = __AnyEchoCheckTcCall {
+                name: name as *const _,
+                tc: tc as *const _,
+                ret: None,
+            };
+            if self.0.call_typed("check_tc", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
             let request = self.0.request("check_tc").args(|out| {
                 <::rustorb_core::idl::String as ::rustorb_core::idl::IdlType>::write(name, out)?;
                 <::rustorb_core::idl::TypeCodeType as ::rustorb_core::idl::IdlType>::write(
@@ -754,6 +862,21 @@ pub mod any_test {
             &self,
             l: &[NameValue],
         ) -> Result<NvList, ::rustorb_core::SystemException> {
+            let mut call = __AnyEchoEchoNvlistCall {
+                l: l as *const _,
+                ret: None,
+            };
+            if self.0.call_typed("echo_nvlist", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
             let request = self.0.request("echo_nvlist").args(|out| {
                 <alias::NvList as ::rustorb_core::idl::IdlType>::write(l, out)?;
                 Ok(())
@@ -791,6 +914,21 @@ pub mod any_test {
             &self,
             a: &::rustorb_core::Any,
         ) -> Result<::std::string::String, ::rustorb_core::SystemException> {
+            let mut call = __AnyEchoDescribeCall {
+                a: a as *const _,
+                ret: None,
+            };
+            if self.0.call_typed("describe", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
             let request = self.0.request("describe").args(|out| {
                 <::rustorb_core::idl::Any as ::rustorb_core::idl::IdlType>::write(a, out)?;
                 Ok(())
@@ -823,6 +961,153 @@ pub mod any_test {
                 <::rustorb_core::idl::String as ::rustorb_core::idl::IdlType>::read(&mut input)?;
             Ok(ret)
         }
+    }
+
+    /// The arguments and result of `AnyEcho::echo` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __AnyEchoEchoCall {
+        pub(crate) a: *const ::rustorb_core::Any,
+        pub(crate) ret: Option<Result<::rustorb_core::Any, ::rustorb_core::SystemException>>,
+    }
+
+    /// The arguments and result of `AnyEcho::make` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __AnyEchoMakeCall {
+        pub(crate) name: *const str,
+        pub(crate) ret: Option<Result<::rustorb_core::Any, ::rustorb_core::SystemException>>,
+    }
+
+    /// The arguments and result of `AnyEcho::check` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __AnyEchoCheckCall {
+        pub(crate) name: *const str,
+        pub(crate) a: *const ::rustorb_core::Any,
+        pub(crate) ret: Option<Result<bool, ::rustorb_core::SystemException>>,
+    }
+
+    /// The arguments and result of `AnyEcho::out_inout` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __AnyEchoOutInoutCall {
+        pub(crate) name: *const str,
+        pub(crate) c: *mut ::rustorb_core::Any,
+        pub(crate) ret: Option<Result<::rustorb_core::Any, ::rustorb_core::SystemException>>,
+    }
+
+    /// The arguments and result of `AnyEcho::echo_tc` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __AnyEchoEchoTcCall {
+        pub(crate) tc: *const ::rustorb_core::TypeCode,
+        pub(crate) ret: Option<Result<::rustorb_core::TypeCode, ::rustorb_core::SystemException>>,
+    }
+
+    /// The arguments and result of `AnyEcho::make_tc` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __AnyEchoMakeTcCall {
+        pub(crate) name: *const str,
+        pub(crate) ret: Option<Result<::rustorb_core::TypeCode, ::rustorb_core::SystemException>>,
+    }
+
+    /// The arguments and result of `AnyEcho::check_tc` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __AnyEchoCheckTcCall {
+        pub(crate) name: *const str,
+        pub(crate) tc: *const ::rustorb_core::TypeCode,
+        pub(crate) ret: Option<Result<bool, ::rustorb_core::SystemException>>,
+    }
+
+    /// The arguments and result of `AnyEcho::echo_nvlist` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __AnyEchoEchoNvlistCall {
+        pub(crate) l: *const [NameValue],
+        pub(crate) ret: Option<Result<NvList, ::rustorb_core::SystemException>>,
+    }
+
+    /// The arguments and result of `AnyEcho::describe` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __AnyEchoDescribeCall {
+        pub(crate) a: *const ::rustorb_core::Any,
+        pub(crate) ret: Option<Result<::std::string::String, ::rustorb_core::SystemException>>,
     }
 
     impl ::rustorb_core::idl::IdlType for AnyEcho {
@@ -1074,6 +1359,104 @@ pub mod any_test {
                     Ok(())
                 }
                 _ => Err(::rustorb_core::idl::unknown_operation()),
+            }
+        }
+
+        #[allow(unused_variables)]
+        fn call_typed(
+            &self,
+            operation: &str,
+            call: &mut dyn ::std::any::Any,
+        ) -> Result<bool, ::rustorb_core::SystemException> {
+            match operation {
+                "echo" => {
+                    let Some(call) = call.downcast_mut::<__AnyEchoEchoCall>() else {
+                        return Ok(false);
+                    };
+                    // SAFETY: the stub's argument, alive while it waits for this call.
+                    let a = unsafe { &*call.a };
+                    call.ret = Some(self.0.echo(a));
+                    Ok(true)
+                }
+                "make" => {
+                    let Some(call) = call.downcast_mut::<__AnyEchoMakeCall>() else {
+                        return Ok(false);
+                    };
+                    // SAFETY: the stub's argument, alive while it waits for this call.
+                    let name = unsafe { &*call.name };
+                    call.ret = Some(self.0.make(name));
+                    Ok(true)
+                }
+                "check" => {
+                    let Some(call) = call.downcast_mut::<__AnyEchoCheckCall>() else {
+                        return Ok(false);
+                    };
+                    // SAFETY: the stub's argument, alive while it waits for this call.
+                    let name = unsafe { &*call.name };
+                    // SAFETY: the stub's argument, alive while it waits for this call.
+                    let a = unsafe { &*call.a };
+                    call.ret = Some(self.0.check(name, a));
+                    Ok(true)
+                }
+                "out_inout" => {
+                    let Some(call) = call.downcast_mut::<__AnyEchoOutInoutCall>() else {
+                        return Ok(false);
+                    };
+                    // SAFETY: the stub's argument, alive while it waits for this call.
+                    let name = unsafe { &*call.name };
+                    // SAFETY: the stub's argument, alive while it waits for this call.
+                    let c = unsafe { &mut *call.c };
+                    call.ret = Some(self.0.out_inout(name, c));
+                    Ok(true)
+                }
+                "echo_tc" => {
+                    let Some(call) = call.downcast_mut::<__AnyEchoEchoTcCall>() else {
+                        return Ok(false);
+                    };
+                    // SAFETY: the stub's argument, alive while it waits for this call.
+                    let tc = unsafe { &*call.tc };
+                    call.ret = Some(self.0.echo_tc(tc));
+                    Ok(true)
+                }
+                "make_tc" => {
+                    let Some(call) = call.downcast_mut::<__AnyEchoMakeTcCall>() else {
+                        return Ok(false);
+                    };
+                    // SAFETY: the stub's argument, alive while it waits for this call.
+                    let name = unsafe { &*call.name };
+                    call.ret = Some(self.0.make_tc(name));
+                    Ok(true)
+                }
+                "check_tc" => {
+                    let Some(call) = call.downcast_mut::<__AnyEchoCheckTcCall>() else {
+                        return Ok(false);
+                    };
+                    // SAFETY: the stub's argument, alive while it waits for this call.
+                    let name = unsafe { &*call.name };
+                    // SAFETY: the stub's argument, alive while it waits for this call.
+                    let tc = unsafe { &*call.tc };
+                    call.ret = Some(self.0.check_tc(name, tc));
+                    Ok(true)
+                }
+                "echo_nvlist" => {
+                    let Some(call) = call.downcast_mut::<__AnyEchoEchoNvlistCall>() else {
+                        return Ok(false);
+                    };
+                    // SAFETY: the stub's argument, alive while it waits for this call.
+                    let l = unsafe { &*call.l };
+                    call.ret = Some(self.0.echo_nvlist(l));
+                    Ok(true)
+                }
+                "describe" => {
+                    let Some(call) = call.downcast_mut::<__AnyEchoDescribeCall>() else {
+                        return Ok(false);
+                    };
+                    // SAFETY: the stub's argument, alive while it waits for this call.
+                    let a = unsafe { &*call.a };
+                    call.ret = Some(self.0.describe(a));
+                    Ok(true)
+                }
+                _ => Ok(false),
             }
         }
     }

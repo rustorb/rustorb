@@ -2,7 +2,7 @@
 //
 // This file is not covered by the license of rustorb-idl.
 
-const _: () = ::rustorb_core::idl::GENERATED_CODE_VERSION_1;
+const _: () = ::rustorb_core::idl::GENERATED_CODE_VERSION_2;
 
 pub mod custom_test {
     /// IDL typedef `CustomTest::LongSeq`.
@@ -315,6 +315,25 @@ pub mod custom_test {
             &self,
             p: &BlobPair,
         ) -> Result<BlobPair, ::rustorb_core::SystemException> {
+            let mut call = __CustomEchoEchoBlobPairCall {
+                p: p as *const _,
+                ret: None,
+            };
+            if self
+                .0
+                .call_typed("echo_blob_pair", &mut call)
+                .map_err(|e| {
+                    ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+                })?
+            {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
             let request = self.0.request("echo_blob_pair").args(|out| {
                 <BlobPair as ::rustorb_core::idl::IdlType>::write(p, out)?;
                 Ok(())
@@ -352,6 +371,21 @@ pub mod custom_test {
             &self,
             s: &[::std::option::Option<Blob>],
         ) -> Result<BlobSeq, ::rustorb_core::SystemException> {
+            let mut call = __CustomEchoEchoBlobsCall {
+                s: s as *const _,
+                ret: None,
+            };
+            if self.0.call_typed("echo_blobs", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
             let request = self.0.request("echo_blobs").args(|out| {
                 <alias::BlobSeq as ::rustorb_core::idl::IdlType>::write(s, out)?;
                 Ok(())
@@ -398,6 +432,38 @@ pub mod custom_test {
             request.send_oneway().await?;
             Ok(())
         }
+    }
+
+    /// The arguments and result of `CustomEcho::echo_blob_pair` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __CustomEchoEchoBlobPairCall {
+        pub(crate) p: *const BlobPair,
+        pub(crate) ret: Option<Result<BlobPair, ::rustorb_core::SystemException>>,
+    }
+
+    /// The arguments and result of `CustomEcho::echo_blobs` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __CustomEchoEchoBlobsCall {
+        pub(crate) s: *const [::std::option::Option<Blob>],
+        pub(crate) ret: Option<Result<BlobSeq, ::rustorb_core::SystemException>>,
     }
 
     impl ::rustorb_core::idl::IdlType for CustomEcho {
@@ -537,6 +603,35 @@ pub mod custom_test {
                     Ok(())
                 }
                 _ => Err(::rustorb_core::idl::unknown_operation()),
+            }
+        }
+
+        #[allow(unused_variables)]
+        fn call_typed(
+            &self,
+            operation: &str,
+            call: &mut dyn ::std::any::Any,
+        ) -> Result<bool, ::rustorb_core::SystemException> {
+            match operation {
+                "echo_blob_pair" => {
+                    let Some(call) = call.downcast_mut::<__CustomEchoEchoBlobPairCall>() else {
+                        return Ok(false);
+                    };
+                    // SAFETY: the stub's argument, alive while it waits for this call.
+                    let p = unsafe { &*call.p };
+                    call.ret = Some(self.0.echo_blob_pair(p));
+                    Ok(true)
+                }
+                "echo_blobs" => {
+                    let Some(call) = call.downcast_mut::<__CustomEchoEchoBlobsCall>() else {
+                        return Ok(false);
+                    };
+                    // SAFETY: the stub's argument, alive while it waits for this call.
+                    let s = unsafe { &*call.s };
+                    call.ret = Some(self.0.echo_blobs(s));
+                    Ok(true)
+                }
+                _ => Ok(false),
             }
         }
     }
