@@ -44,6 +44,7 @@ macro_rules! read_number {
     ($(#[$doc:meta] $name:ident: $ty:ty;)*) => {
         $(
             #[$doc]
+            #[inline]
             pub fn $name(&mut self) -> Result<$ty> {
                 self.align(size_of::<$ty>())?;
                 let bytes = self.read_array()?;
@@ -58,6 +59,7 @@ macro_rules! read_number {
 
 impl<'a> Decoder<'a> {
     /// Creates a decoder whose first byte is at stream offset 0.
+    #[inline]
     pub fn new(buf: &'a [u8], order: ByteOrder, encoding: Encoding) -> Decoder<'a> {
         Decoder::with_offset(buf, order, encoding, 0)
     }
@@ -86,6 +88,7 @@ impl<'a> Decoder<'a> {
     /// Restarts the stream offset at the given buffer indexes. `segments`
     /// must be sorted by `start`; bytes before the first segment keep the
     /// offset given when the decoder was created.
+    #[inline]
     pub fn set_segments(&mut self, segments: &'a [Segment]) {
         debug_assert!(segments.windows(2).all(|w| w[0].start < w[1].start));
         self.segments = segments;
@@ -93,6 +96,7 @@ impl<'a> Decoder<'a> {
 
     /// Opens an encapsulation: reads the byte order octet and returns a
     /// decoder positioned after it, with alignment starting at that octet.
+    #[inline]
     pub fn encapsulation(buf: &'a [u8], encoding: Encoding) -> Result<Decoder<'a>> {
         let (&flag, _) = buf.split_first().ok_or(Error::EmptyEncapsulation)?;
         let order = ByteOrder::from_flag(flag)?;
@@ -104,21 +108,25 @@ impl<'a> Decoder<'a> {
     /// Sets the byte order assumed for a GIOP 1.2 `wstring` or `wchar`
     /// without a BOM. The specification says big endian, which is the
     /// default; some ORBs use the stream byte order instead.
+    #[inline]
     pub fn set_wstring_default_order(&mut self, order: ByteOrder) {
         self.wstring_default_order = order;
     }
 
     /// The byte order of the stream.
+    #[inline]
     pub fn byte_order(&self) -> ByteOrder {
         self.order
     }
 
     /// The encoding whose rules apply.
+    #[inline]
     pub fn encoding(&self) -> Encoding {
         self.encoding
     }
 
     /// The stream offset of the next byte.
+    #[inline]
     pub fn position(&self) -> usize {
         let i = self.segments.partition_point(|s| s.start <= self.pos);
         match i.checked_sub(1) {
@@ -131,16 +139,19 @@ impl<'a> Decoder<'a> {
     }
 
     /// Bytes left to read.
+    #[inline]
     pub fn remaining(&self) -> usize {
         self.buf.len() - self.pos
     }
 
     /// Whether every byte has been read.
+    #[inline]
     pub fn is_empty(&self) -> bool {
         self.remaining() == 0
     }
 
     /// The bytes left to read, without consuming them.
+    #[inline]
     pub fn remaining_bytes(&self) -> &'a [u8] {
         &self.buf[self.pos..]
     }
@@ -153,6 +164,7 @@ impl<'a> Decoder<'a> {
     /// the next one: its length is read and the data aligned in it. In an
     /// XCDR stream the offset counts from the alignment origin (see
     /// [`set_origin`](Decoder::set_origin)).
+    #[inline]
     pub fn align(&mut self, align: usize) -> Result<()> {
         let align = align.min(self.encoding.max_align());
         loop {
@@ -173,6 +185,7 @@ impl<'a> Decoder<'a> {
 
     /// The stream offset alignment counts from: 0 unless changed with
     /// [`set_origin`](Decoder::set_origin).
+    #[inline]
     pub fn origin(&self) -> usize {
         self.origin
     }
@@ -180,16 +193,19 @@ impl<'a> Decoder<'a> {
     /// Makes alignment count from stream offset `origin`. This is the XCDR
     /// `PUSH(ORIGIN)`; [`read_parameter`](Decoder::read_parameter) does it
     /// itself.
+    #[inline]
     pub fn set_origin(&mut self, origin: usize) {
         self.origin = origin;
     }
 
     /// Skips `n` bytes.
+    #[inline]
     pub fn skip(&mut self, n: usize) -> Result<()> {
         self.read_octets(n).map(|_| ())
     }
 
     /// Reads `n` raw octets without alignment.
+    #[inline]
     pub fn read_octets(&mut self, n: usize) -> Result<&'a [u8]> {
         if n > 0 {
             self.chunk_boundary()?;
@@ -205,6 +221,7 @@ impl<'a> Decoder<'a> {
     /// chunked valuetype, where the run stops at the end of the open chunk.
     /// At least one element when `count` is not 0; a caller loops until it
     /// has read all. The bytes are in [`byte_order`](Decoder::byte_order).
+    #[inline]
     pub fn read_elements(&mut self, size: usize, count: usize) -> Result<&'a [u8]> {
         if count == 0 {
             return Ok(&[]);
@@ -219,6 +236,7 @@ impl<'a> Decoder<'a> {
     }
 
     /// Skips padding, ignoring chunks.
+    #[inline]
     pub(crate) fn align_raw(&mut self, align: usize) -> Result<()> {
         let rem = self.position() % align;
         if rem != 0 {
@@ -228,6 +246,7 @@ impl<'a> Decoder<'a> {
     }
 
     /// Reads an aligned `unsigned long`, ignoring chunks.
+    #[inline]
     pub(crate) fn read_u32_raw(&mut self) -> Result<u32> {
         self.align_raw(4)?;
         let bytes: [u8; 4] = self
@@ -241,6 +260,7 @@ impl<'a> Decoder<'a> {
     }
 
     /// Reads `n` octets, ignoring chunks.
+    #[inline]
     pub(crate) fn read_octets_raw(&mut self, n: usize) -> Result<&'a [u8]> {
         let remaining = self.remaining();
         if n > remaining {
@@ -254,17 +274,20 @@ impl<'a> Decoder<'a> {
         Ok(bytes)
     }
 
+    #[inline]
     fn read_array<const N: usize>(&mut self) -> Result<[u8; N]> {
         let bytes = self.read_octets(N)?;
         Ok(bytes.try_into().expect("read_octets returned N bytes"))
     }
 
     /// Reads an `octet`.
+    #[inline]
     pub fn read_octet(&mut self) -> Result<u8> {
         Ok(self.read_array::<1>()?[0])
     }
 
     /// Reads a `boolean`. Octets other than `0` and `1` are rejected.
+    #[inline]
     pub fn read_bool(&mut self) -> Result<bool> {
         match self.read_octet()? {
             0 => Ok(false),
@@ -274,6 +297,7 @@ impl<'a> Decoder<'a> {
     }
 
     /// Reads a `char` as a single octet in the transmission code set.
+    #[inline]
     pub fn read_char(&mut self) -> Result<u8> {
         self.read_octet()
     }
@@ -298,6 +322,7 @@ impl<'a> Decoder<'a> {
     }
 
     /// Reads a `long double`: 16 octets on an 8 octet boundary.
+    #[inline]
     pub fn read_long_double(&mut self) -> Result<LongDouble> {
         self.align(8)?;
         let bytes = self.read_array()?;
@@ -309,6 +334,7 @@ impl<'a> Decoder<'a> {
 
     /// Reads a sequence length and checks that `len * min_element_size`
     /// bytes are left, so a corrupt length cannot cause a huge allocation.
+    #[inline]
     pub fn read_len(&mut self, min_element_size: usize) -> Result<usize> {
         let len = self.read_u32()?;
         let remaining = self.remaining();
@@ -320,6 +346,7 @@ impl<'a> Decoder<'a> {
     }
 
     /// Reads a `sequence<octet>` without copying.
+    #[inline]
     pub fn read_octet_seq(&mut self) -> Result<&'a [u8]> {
         let len = self.read_len(1)?;
         self.read_octets(len)
@@ -328,6 +355,7 @@ impl<'a> Decoder<'a> {
     /// Tells the decoder that its bytes lie in `buf`, so that
     /// [`read_octet_seq_shared`](Decoder::read_octet_seq_shared) can share
     /// them.
+    #[inline]
     pub fn set_shared(&mut self, buf: &'a Arc<Vec<u8>>) {
         self.shared = Some(buf);
     }
@@ -336,6 +364,7 @@ impl<'a> Decoder<'a> {
     /// buffer, when that is shared (see
     /// [`set_shared`](Decoder::set_shared)) and the sequence is not short;
     /// otherwise a copy.
+    #[inline]
     pub fn read_octet_seq_shared(&mut self) -> Result<Octets> {
         let len = self.read_len(1)?;
         self.read_octets_shared(len)
@@ -344,6 +373,7 @@ impl<'a> Decoder<'a> {
     /// Reads `len` raw octets like
     /// [`read_octet_seq_shared`](Decoder::read_octet_seq_shared) reads a
     /// sequence's.
+    #[inline]
     pub fn read_octets_shared(&mut self, len: usize) -> Result<Octets> {
         let bytes = self.read_octets(len)?;
         if let Some(buf) = self.shared.filter(|_| bytes.len() >= SHARE_MIN) {
@@ -365,6 +395,7 @@ impl<'a> Decoder<'a> {
     ///
     /// A length of 0 is not allowed by the specification but is accepted as
     /// an empty string, since some ORBs send it.
+    #[inline]
     pub fn read_string_bytes(&mut self) -> Result<&'a [u8]> {
         let bytes = self.read_octet_seq()?;
         match bytes.split_last() {
@@ -375,12 +406,14 @@ impl<'a> Decoder<'a> {
     }
 
     /// Reads a `string` as UTF-8.
+    #[inline]
     pub fn read_string(&mut self) -> Result<String> {
         let bytes = self.read_string_bytes()?;
         String::from_utf8(bytes.to_vec()).map_err(|_| Error::InvalidUtf8)
     }
 
     /// Reads a `wchar` holding one UTF-16 code unit.
+    #[inline]
     pub fn read_wchar(&mut self) -> Result<u16> {
         match self.encoding {
             Encoding::Giop1_0 => Err(Error::WcharNotSupported),
@@ -458,6 +491,7 @@ impl<'a> Decoder<'a> {
     }
 
     /// Reads an encapsulation and returns a decoder over its contents.
+    #[inline]
     pub fn read_encapsulation(&mut self) -> Result<Decoder<'a>> {
         let bytes = self.read_octet_seq()?;
         let mut inner = Decoder::encapsulation(bytes, self.encoding)?;
