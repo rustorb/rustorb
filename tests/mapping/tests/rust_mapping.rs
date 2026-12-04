@@ -393,6 +393,33 @@ fn calls() {
     let client = Orb::with_options(OrbOptions::default()).unwrap();
     let obj = remote(&client, &server, local.object());
 
+    derived_calls(&obj);
+    drop(client);
+    server.shutdown(true).unwrap();
+}
+
+/// The same calls to a servant of the same ORB: the generated stubs hand
+/// the servant their arguments as they are (`ObjectRef::call_typed`), for
+/// every two-way operation whose arguments a call record can hold.
+#[test]
+fn calls_in_the_same_process() {
+    use rustorb_core::stats::{self, Counter};
+    stats::set_enabled(true);
+    let server = server_orb();
+    let root = server.root_poa().unwrap();
+    root.the_poa_manager().activate().unwrap();
+    let (_, local) = DerivedPoa(DerivedImpl::default()).activate(&root).unwrap();
+    let before = stats::snapshot();
+    derived_calls(local.object());
+    // Other tests may count too: at least the calls made here.
+    let typed = stats::snapshot().since(&before).get(Counter::local_typed);
+    assert!(typed >= 12, "{typed}");
+    server.shutdown(true).unwrap();
+}
+
+/// The calls of `calls` and `calls_in_the_same_process` on a `DerivedImpl`.
+fn derived_calls(obj: &ObjectRef) {
+    let obj = obj.clone();
     let d = Derived::narrow(&obj).unwrap().unwrap();
     assert!(Other::narrow(&obj).unwrap().is_none());
     assert_eq!(d.id().unwrap(), 42);
@@ -480,8 +507,6 @@ fn calls() {
             .unwrap()
             .is(SystemExceptionKind::BAD_OPERATION)
     );
-    drop(client);
-    server.shutdown(true).unwrap();
 }
 
 #[derive(Debug)]

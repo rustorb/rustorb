@@ -579,6 +579,21 @@ pub mod interop_test {
             &self,
             message: &str,
         ) -> Result<::std::string::String, ::rustorb_core::SystemException> {
+            let mut call = __CallbackNotifyCall {
+                message: message as *const _,
+                ret: None,
+            };
+            if self.0.call_typed("notify", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
             let request = self.0.request("notify").args(|out| {
                 <::rustorb_core::idl::String as ::rustorb_core::idl::IdlType>::write(message, out)?;
                 Ok(())
@@ -611,6 +626,22 @@ pub mod interop_test {
                 <::rustorb_core::idl::String as ::rustorb_core::idl::IdlType>::read(&mut input)?;
             Ok(ret)
         }
+    }
+
+    /// The arguments and result of `Callback::notify` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __CallbackNotifyCall {
+        pub(crate) message: *const str,
+        pub(crate) ret: Option<Result<::std::string::String, ::rustorb_core::SystemException>>,
     }
 
     impl ::rustorb_core::idl::IdlType for Callback {
@@ -719,6 +750,26 @@ pub mod interop_test {
                     Ok(())
                 }
                 _ => Err(::rustorb_core::idl::unknown_operation()),
+            }
+        }
+
+        #[allow(unused_variables)]
+        fn call_typed(
+            &self,
+            operation: &str,
+            call: &mut dyn ::std::any::Any,
+        ) -> Result<bool, ::rustorb_core::SystemException> {
+            match operation {
+                "notify" => {
+                    let Some(call) = call.downcast_mut::<__CallbackNotifyCall>() else {
+                        return Ok(false);
+                    };
+                    // SAFETY: the stub's argument, alive while it waits for this call.
+                    let message = unsafe { &*call.message };
+                    call.ret = Some(self.0.notify(message));
+                    Ok(true)
+                }
+                _ => Ok(false),
             }
         }
     }
@@ -1003,6 +1054,23 @@ pub mod interop_test {
         /// `echo_boolean`.
         #[allow(clippy::type_complexity)]
         pub fn echo_boolean(&self, v: bool) -> Result<bool, ::rustorb_core::SystemException> {
+            let mut call = __EchoEchoBooleanCall {
+                v: Some(v),
+                ret: None,
+            };
+            if self.0.call_typed("echo_boolean", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
+            #[allow(clippy::unnecessary_literal_unwrap)]
+            let v = call.v.take().unwrap();
             let request = self.0.request("echo_boolean").args(|out| {
                 <::rustorb_core::idl::Boolean as ::rustorb_core::idl::IdlType>::write(&v, out)?;
                 Ok(())
@@ -1039,6 +1107,23 @@ pub mod interop_test {
         /// `echo_octet`.
         #[allow(clippy::type_complexity)]
         pub fn echo_octet(&self, v: u8) -> Result<u8, ::rustorb_core::SystemException> {
+            let mut call = __EchoEchoOctetCall {
+                v: Some(v),
+                ret: None,
+            };
+            if self.0.call_typed("echo_octet", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
+            #[allow(clippy::unnecessary_literal_unwrap)]
+            let v = call.v.take().unwrap();
             let request = self.0.request("echo_octet").args(|out| {
                 <::rustorb_core::idl::Octet as ::rustorb_core::idl::IdlType>::write(&v, out)?;
                 Ok(())
@@ -1072,6 +1157,23 @@ pub mod interop_test {
         /// `echo_char`.
         #[allow(clippy::type_complexity)]
         pub fn echo_char(&self, v: char) -> Result<char, ::rustorb_core::SystemException> {
+            let mut call = __EchoEchoCharCall {
+                v: Some(v),
+                ret: None,
+            };
+            if self.0.call_typed("echo_char", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
+            #[allow(clippy::unnecessary_literal_unwrap)]
+            let v = call.v.take().unwrap();
             let request = self.0.request("echo_char").args(|out| {
                 <::rustorb_core::idl::Char as ::rustorb_core::idl::IdlType>::write(&v, out)?;
                 Ok(())
@@ -1108,6 +1210,23 @@ pub mod interop_test {
         /// `echo_wchar`.
         #[allow(clippy::type_complexity)]
         pub fn echo_wchar(&self, v: char) -> Result<char, ::rustorb_core::SystemException> {
+            let mut call = __EchoEchoWcharCall {
+                v: Some(v),
+                ret: None,
+            };
+            if self.0.call_typed("echo_wchar", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
+            #[allow(clippy::unnecessary_literal_unwrap)]
+            let v = call.v.take().unwrap();
             let request = self.0.request("echo_wchar").args(|out| {
                 <::rustorb_core::idl::WChar as ::rustorb_core::idl::IdlType>::write(&v, out)?;
                 Ok(())
@@ -1144,6 +1263,23 @@ pub mod interop_test {
         /// `echo_short`.
         #[allow(clippy::type_complexity)]
         pub fn echo_short(&self, v: i16) -> Result<i16, ::rustorb_core::SystemException> {
+            let mut call = __EchoEchoShortCall {
+                v: Some(v),
+                ret: None,
+            };
+            if self.0.call_typed("echo_short", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
+            #[allow(clippy::unnecessary_literal_unwrap)]
+            let v = call.v.take().unwrap();
             let request = self.0.request("echo_short").args(|out| {
                 <::rustorb_core::idl::Short as ::rustorb_core::idl::IdlType>::write(&v, out)?;
                 Ok(())
@@ -1180,6 +1316,23 @@ pub mod interop_test {
         /// `echo_ushort`.
         #[allow(clippy::type_complexity)]
         pub fn echo_ushort(&self, v: u16) -> Result<u16, ::rustorb_core::SystemException> {
+            let mut call = __EchoEchoUshortCall {
+                v: Some(v),
+                ret: None,
+            };
+            if self.0.call_typed("echo_ushort", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
+            #[allow(clippy::unnecessary_literal_unwrap)]
+            let v = call.v.take().unwrap();
             let request = self.0.request("echo_ushort").args(|out| {
                 <::rustorb_core::idl::UShort as ::rustorb_core::idl::IdlType>::write(&v, out)?;
                 Ok(())
@@ -1216,6 +1369,23 @@ pub mod interop_test {
         /// `echo_long`.
         #[allow(clippy::type_complexity)]
         pub fn echo_long(&self, v: i32) -> Result<i32, ::rustorb_core::SystemException> {
+            let mut call = __EchoEchoLongCall {
+                v: Some(v),
+                ret: None,
+            };
+            if self.0.call_typed("echo_long", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
+            #[allow(clippy::unnecessary_literal_unwrap)]
+            let v = call.v.take().unwrap();
             let request = self.0.request("echo_long").args(|out| {
                 <::rustorb_core::idl::Long as ::rustorb_core::idl::IdlType>::write(&v, out)?;
                 Ok(())
@@ -1252,6 +1422,23 @@ pub mod interop_test {
         /// `echo_ulong`.
         #[allow(clippy::type_complexity)]
         pub fn echo_ulong(&self, v: u32) -> Result<u32, ::rustorb_core::SystemException> {
+            let mut call = __EchoEchoUlongCall {
+                v: Some(v),
+                ret: None,
+            };
+            if self.0.call_typed("echo_ulong", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
+            #[allow(clippy::unnecessary_literal_unwrap)]
+            let v = call.v.take().unwrap();
             let request = self.0.request("echo_ulong").args(|out| {
                 <::rustorb_core::idl::ULong as ::rustorb_core::idl::IdlType>::write(&v, out)?;
                 Ok(())
@@ -1288,6 +1475,23 @@ pub mod interop_test {
         /// `echo_longlong`.
         #[allow(clippy::type_complexity)]
         pub fn echo_longlong(&self, v: i64) -> Result<i64, ::rustorb_core::SystemException> {
+            let mut call = __EchoEchoLonglongCall {
+                v: Some(v),
+                ret: None,
+            };
+            if self.0.call_typed("echo_longlong", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
+            #[allow(clippy::unnecessary_literal_unwrap)]
+            let v = call.v.take().unwrap();
             let request = self.0.request("echo_longlong").args(|out| {
                 <::rustorb_core::idl::LongLong as ::rustorb_core::idl::IdlType>::write(&v, out)?;
                 Ok(())
@@ -1324,6 +1528,27 @@ pub mod interop_test {
         /// `echo_ulonglong`.
         #[allow(clippy::type_complexity)]
         pub fn echo_ulonglong(&self, v: u64) -> Result<u64, ::rustorb_core::SystemException> {
+            let mut call = __EchoEchoUlonglongCall {
+                v: Some(v),
+                ret: None,
+            };
+            if self
+                .0
+                .call_typed("echo_ulonglong", &mut call)
+                .map_err(|e| {
+                    ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+                })?
+            {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
+            #[allow(clippy::unnecessary_literal_unwrap)]
+            let v = call.v.take().unwrap();
             let request = self.0.request("echo_ulonglong").args(|out| {
                 <::rustorb_core::idl::ULongLong as ::rustorb_core::idl::IdlType>::write(&v, out)?;
                 Ok(())
@@ -1360,6 +1585,23 @@ pub mod interop_test {
         /// `echo_float`.
         #[allow(clippy::type_complexity)]
         pub fn echo_float(&self, v: f32) -> Result<f32, ::rustorb_core::SystemException> {
+            let mut call = __EchoEchoFloatCall {
+                v: Some(v),
+                ret: None,
+            };
+            if self.0.call_typed("echo_float", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
+            #[allow(clippy::unnecessary_literal_unwrap)]
+            let v = call.v.take().unwrap();
             let request = self.0.request("echo_float").args(|out| {
                 <::rustorb_core::idl::Float as ::rustorb_core::idl::IdlType>::write(&v, out)?;
                 Ok(())
@@ -1396,6 +1638,23 @@ pub mod interop_test {
         /// `echo_double`.
         #[allow(clippy::type_complexity)]
         pub fn echo_double(&self, v: f64) -> Result<f64, ::rustorb_core::SystemException> {
+            let mut call = __EchoEchoDoubleCall {
+                v: Some(v),
+                ret: None,
+            };
+            if self.0.call_typed("echo_double", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
+            #[allow(clippy::unnecessary_literal_unwrap)]
+            let v = call.v.take().unwrap();
             let request = self.0.request("echo_double").args(|out| {
                 <::rustorb_core::idl::Double as ::rustorb_core::idl::IdlType>::write(&v, out)?;
                 Ok(())
@@ -1435,6 +1694,21 @@ pub mod interop_test {
             &self,
             v: &str,
         ) -> Result<::std::string::String, ::rustorb_core::SystemException> {
+            let mut call = __EchoEchoStringCall {
+                v: v as *const _,
+                ret: None,
+            };
+            if self.0.call_typed("echo_string", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
             let request = self.0.request("echo_string").args(|out| {
                 <::rustorb_core::idl::String as ::rustorb_core::idl::IdlType>::write(v, out)?;
                 Ok(())
@@ -1474,6 +1748,21 @@ pub mod interop_test {
             &self,
             v: &str,
         ) -> Result<::std::string::String, ::rustorb_core::SystemException> {
+            let mut call = __EchoEchoWstringCall {
+                v: v as *const _,
+                ret: None,
+            };
+            if self.0.call_typed("echo_wstring", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
             let request = self.0.request("echo_wstring").args(|out| {
                 <::rustorb_core::idl::WString as ::rustorb_core::idl::IdlType>::write(v, out)?;
                 Ok(())
@@ -1510,6 +1799,23 @@ pub mod interop_test {
         /// `echo_color`.
         #[allow(clippy::type_complexity)]
         pub fn echo_color(&self, v: Color) -> Result<Color, ::rustorb_core::SystemException> {
+            let mut call = __EchoEchoColorCall {
+                v: Some(v),
+                ret: None,
+            };
+            if self.0.call_typed("echo_color", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
+            #[allow(clippy::unnecessary_literal_unwrap)]
+            let v = call.v.take().unwrap();
             let request = self.0.request("echo_color").args(|out| {
                 <Color as ::rustorb_core::idl::IdlType>::write(&v, out)?;
                 Ok(())
@@ -1544,6 +1850,21 @@ pub mod interop_test {
         /// `echo_point`.
         #[allow(clippy::type_complexity)]
         pub fn echo_point(&self, v: &Point) -> Result<Point, ::rustorb_core::SystemException> {
+            let mut call = __EchoEchoPointCall {
+                v: v as *const _,
+                ret: None,
+            };
+            if self.0.call_typed("echo_point", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
             let request = self.0.request("echo_point").args(|out| {
                 <Point as ::rustorb_core::idl::IdlType>::write(v, out)?;
                 Ok(())
@@ -1578,6 +1899,21 @@ pub mod interop_test {
         /// `echo_record`.
         #[allow(clippy::type_complexity)]
         pub fn echo_record(&self, v: &Record) -> Result<Record, ::rustorb_core::SystemException> {
+            let mut call = __EchoEchoRecordCall {
+                v: v as *const _,
+                ret: None,
+            };
+            if self.0.call_typed("echo_record", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
             let request = self.0.request("echo_record").args(|out| {
                 <Record as ::rustorb_core::idl::IdlType>::write(v, out)?;
                 Ok(())
@@ -1615,6 +1951,21 @@ pub mod interop_test {
             &self,
             v: &[Record],
         ) -> Result<RecordSeq, ::rustorb_core::SystemException> {
+            let mut call = __EchoEchoRecordsCall {
+                v: v as *const _,
+                ret: None,
+            };
+            if self.0.call_typed("echo_records", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
             let request = self.0.request("echo_records").args(|out| {
                 <alias::RecordSeq as ::rustorb_core::idl::IdlType>::write(v, out)?;
                 Ok(())
@@ -1649,6 +2000,21 @@ pub mod interop_test {
         /// `echo_value`.
         #[allow(clippy::type_complexity)]
         pub fn echo_value(&self, v: &Value) -> Result<Value, ::rustorb_core::SystemException> {
+            let mut call = __EchoEchoValueCall {
+                v: v as *const _,
+                ret: None,
+            };
+            if self.0.call_typed("echo_value", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
             let request = self.0.request("echo_value").args(|out| {
                 <Value as ::rustorb_core::idl::IdlType>::write(v, out)?;
                 Ok(())
@@ -1683,6 +2049,21 @@ pub mod interop_test {
         /// `echo_shade`.
         #[allow(clippy::type_complexity)]
         pub fn echo_shade(&self, v: &Shade) -> Result<Shade, ::rustorb_core::SystemException> {
+            let mut call = __EchoEchoShadeCall {
+                v: v as *const _,
+                ret: None,
+            };
+            if self.0.call_typed("echo_shade", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
             let request = self.0.request("echo_shade").args(|out| {
                 <Shade as ::rustorb_core::idl::IdlType>::write(v, out)?;
                 Ok(())
@@ -1720,6 +2101,25 @@ pub mod interop_test {
             &self,
             v: &LongArray,
         ) -> Result<LongArray, ::rustorb_core::SystemException> {
+            let mut call = __EchoEchoLongArrayCall {
+                v: v as *const _,
+                ret: None,
+            };
+            if self
+                .0
+                .call_typed("echo_long_array", &mut call)
+                .map_err(|e| {
+                    ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+                })?
+            {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
             let request = self.0.request("echo_long_array").args(|out| {
                 <alias::LongArray as ::rustorb_core::idl::IdlType>::write(v, out)?;
                 Ok(())
@@ -1754,6 +2154,21 @@ pub mod interop_test {
         /// `echo_matrix`.
         #[allow(clippy::type_complexity)]
         pub fn echo_matrix(&self, v: &Matrix) -> Result<Matrix, ::rustorb_core::SystemException> {
+            let mut call = __EchoEchoMatrixCall {
+                v: v as *const _,
+                ret: None,
+            };
+            if self.0.call_typed("echo_matrix", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
             let request = self.0.request("echo_matrix").args(|out| {
                 <alias::Matrix as ::rustorb_core::idl::IdlType>::write(v, out)?;
                 Ok(())
@@ -1788,6 +2203,21 @@ pub mod interop_test {
         /// `echo_long_seq`.
         #[allow(clippy::type_complexity)]
         pub fn echo_long_seq(&self, v: &[i32]) -> Result<LongSeq, ::rustorb_core::SystemException> {
+            let mut call = __EchoEchoLongSeqCall {
+                v: v as *const _,
+                ret: None,
+            };
+            if self.0.call_typed("echo_long_seq", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
             let request = self.0.request("echo_long_seq").args(|out| {
                 <alias::LongSeq as ::rustorb_core::idl::IdlType>::write(v, out)?;
                 Ok(())
@@ -1825,6 +2255,25 @@ pub mod interop_test {
             &self,
             v: &[::std::string::String],
         ) -> Result<StringSeq, ::rustorb_core::SystemException> {
+            let mut call = __EchoEchoStringSeqCall {
+                v: v as *const _,
+                ret: None,
+            };
+            if self
+                .0
+                .call_typed("echo_string_seq", &mut call)
+                .map_err(|e| {
+                    ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+                })?
+            {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
             let request = self.0.request("echo_string_seq").args(|out| {
                 <alias::StringSeq as ::rustorb_core::idl::IdlType>::write(v, out)?;
                 Ok(())
@@ -1859,6 +2308,21 @@ pub mod interop_test {
         /// `echo_octets`.
         #[allow(clippy::type_complexity)]
         pub fn echo_octets(&self, v: &[u8]) -> Result<OctetSeq, ::rustorb_core::SystemException> {
+            let mut call = __EchoEchoOctetsCall {
+                v: v as *const _,
+                ret: None,
+            };
+            if self.0.call_typed("echo_octets", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
             let request = self.0.request("echo_octets").args(|out| {
                 <alias::OctetSeq as ::rustorb_core::idl::IdlType>::write(v, out)?;
                 Ok(())
@@ -1897,6 +2361,22 @@ pub mod interop_test {
             a: &mut i32,
             b: &mut i32,
         ) -> Result<i32, ::rustorb_core::SystemException> {
+            let mut call = __EchoSwapCall {
+                a: &mut *a as *mut _,
+                b: &mut *b as *mut _,
+                ret: None,
+            };
+            if self.0.call_typed("swap", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
             let request = self.0.request("swap").args(|out| {
                 <::rustorb_core::idl::Long as ::rustorb_core::idl::IdlType>::write(&*a, out)?;
                 <::rustorb_core::idl::Long as ::rustorb_core::idl::IdlType>::write(&*b, out)?;
@@ -1940,6 +2420,27 @@ pub mod interop_test {
         /// `divide`.
         #[allow(clippy::type_complexity)]
         pub fn divide(&self, a: i32, b: i32) -> Result<(i32, i32), echo::DivideError> {
+            let mut call = __EchoDivideCall {
+                a: Some(a),
+                b: Some(b),
+                ret: None,
+            };
+            if self.0.call_typed("divide", &mut call).map_err(|e| {
+                echo::DivideError::from_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    )
+                    .into())
+                });
+            }
+            #[allow(clippy::unnecessary_literal_unwrap)]
+            let a = call.a.take().unwrap();
+            #[allow(clippy::unnecessary_literal_unwrap)]
+            let b = call.b.take().unwrap();
             let request = self.0.request("divide").args(|out| {
                 <::rustorb_core::idl::Long as ::rustorb_core::idl::IdlType>::write(&a, out)?;
                 <::rustorb_core::idl::Long as ::rustorb_core::idl::IdlType>::write(&b, out)?;
@@ -1979,6 +2480,23 @@ pub mod interop_test {
         /// `make`.
         #[allow(clippy::type_complexity)]
         pub fn make(&self, x: i32) -> Result<(Point, Record), ::rustorb_core::SystemException> {
+            let mut call = __EchoMakeCall {
+                x: Some(x),
+                ret: None,
+            };
+            if self.0.call_typed("make", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
+            #[allow(clippy::unnecessary_literal_unwrap)]
+            let x = call.x.take().unwrap();
             let request = self.0.request("make").args(|out| {
                 <::rustorb_core::idl::Long as ::rustorb_core::idl::IdlType>::write(&x, out)?;
                 Ok(())
@@ -2015,6 +2533,25 @@ pub mod interop_test {
         /// `fail`.
         #[allow(clippy::type_complexity)]
         pub fn fail(&self, code: i32, reason: &str) -> Result<(), echo::FailError> {
+            let mut call = __EchoFailCall {
+                code: Some(code),
+                reason: reason as *const _,
+                ret: None,
+            };
+            if self.0.call_typed("fail", &mut call).map_err(|e| {
+                echo::FailError::from_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    )
+                    .into())
+                });
+            }
+            #[allow(clippy::unnecessary_literal_unwrap)]
+            let code = call.code.take().unwrap();
             let request = self.0.request("fail").args(|out| {
                 <::rustorb_core::idl::Long as ::rustorb_core::idl::IdlType>::write(&code, out)?;
                 <::rustorb_core::idl::String as ::rustorb_core::idl::IdlType>::write(reason, out)?;
@@ -2042,6 +2579,18 @@ pub mod interop_test {
         /// `fail_system`.
         #[allow(clippy::type_complexity)]
         pub fn fail_system(&self) -> Result<(), ::rustorb_core::SystemException> {
+            let mut call = __EchoFailSystemCall { ret: None };
+            if self.0.call_typed("fail_system", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
             let request = self.0.request("fail_system");
             request
                 .invoke()
@@ -2063,6 +2612,18 @@ pub mod interop_test {
         /// `_get_counter`.
         #[allow(clippy::type_complexity)]
         pub fn counter(&self) -> Result<i32, ::rustorb_core::SystemException> {
+            let mut call = __EchoCounterCall { ret: None };
+            if self.0.call_typed("_get_counter", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
             let request = self.0.request("_get_counter");
             let reply = request
                 .invoke()
@@ -2090,6 +2651,23 @@ pub mod interop_test {
         /// `_set_counter`.
         #[allow(clippy::type_complexity)]
         pub fn set_counter(&self, value: i32) -> Result<(), ::rustorb_core::SystemException> {
+            let mut call = __EchoSetCounterCall {
+                value: Some(value),
+                ret: None,
+            };
+            if self.0.call_typed("_set_counter", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
+            #[allow(clippy::unnecessary_literal_unwrap)]
+            let value = call.value.take().unwrap();
             let request = self.0.request("_set_counter").args(|out| {
                 <::rustorb_core::idl::Long as ::rustorb_core::idl::IdlType>::write(&value, out)?;
                 Ok(())
@@ -2120,6 +2698,18 @@ pub mod interop_test {
         /// `_get_name`.
         #[allow(clippy::type_complexity)]
         pub fn name(&self) -> Result<::std::string::String, ::rustorb_core::SystemException> {
+            let mut call = __EchoNameCall { ret: None };
+            if self.0.call_typed("_get_name", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
             let request = self.0.request("_get_name");
             let reply = request
                 .invoke()
@@ -2174,6 +2764,18 @@ pub mod interop_test {
         /// `posted`.
         #[allow(clippy::type_complexity)]
         pub fn posted(&self) -> Result<StringSeq, ::rustorb_core::SystemException> {
+            let mut call = __EchoPostedCall { ret: None };
+            if self.0.call_typed("posted", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
             let request = self.0.request("posted");
             let reply = request
                 .invoke()
@@ -2201,6 +2803,18 @@ pub mod interop_test {
         pub fn self_ref(
             &self,
         ) -> Result<::std::option::Option<Echo>, ::rustorb_core::SystemException> {
+            let mut call = __EchoSelfRefCall { ret: None };
+            if self.0.call_typed("self_ref", &mut call).map_err(|e| {
+                ::rustorb_core::idl::system_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    ))
+                });
+            }
             let request = self.0.request("self_ref");
             let reply = request
                 .invoke()
@@ -2380,6 +2994,22 @@ pub mod interop_test {
         /// `trigger`.
         #[allow(clippy::type_complexity)]
         pub fn trigger(&self, message: &str) -> Result<::std::string::String, echo::TriggerError> {
+            let mut call = __EchoTriggerCall {
+                message: message as *const _,
+                ret: None,
+            };
+            if self.0.call_typed("trigger", &mut call).map_err(|e| {
+                echo::TriggerError::from_exception(::rustorb_core::Exception::System(e))
+            })? {
+                return call.ret.take().unwrap_or_else(|| {
+                    Err(::rustorb_core::SystemException::new(
+                        ::rustorb_core::SystemExceptionKind::INTERNAL,
+                        0,
+                        ::rustorb_core::CompletionStatus::Maybe,
+                    )
+                    .into())
+                });
+            }
             let request = self.0.request("trigger").args(|out| {
                 <::rustorb_core::idl::String as ::rustorb_core::idl::IdlType>::write(message, out)?;
                 Ok(())
@@ -2428,6 +3058,581 @@ pub mod interop_test {
             request.send_oneway().await?;
             Ok(())
         }
+    }
+
+    /// The arguments and result of `Echo::echo_boolean` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __EchoEchoBooleanCall {
+        pub(crate) v: Option<bool>,
+        pub(crate) ret: Option<Result<bool, ::rustorb_core::SystemException>>,
+    }
+
+    /// The arguments and result of `Echo::echo_octet` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __EchoEchoOctetCall {
+        pub(crate) v: Option<u8>,
+        pub(crate) ret: Option<Result<u8, ::rustorb_core::SystemException>>,
+    }
+
+    /// The arguments and result of `Echo::echo_char` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __EchoEchoCharCall {
+        pub(crate) v: Option<char>,
+        pub(crate) ret: Option<Result<char, ::rustorb_core::SystemException>>,
+    }
+
+    /// The arguments and result of `Echo::echo_wchar` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __EchoEchoWcharCall {
+        pub(crate) v: Option<char>,
+        pub(crate) ret: Option<Result<char, ::rustorb_core::SystemException>>,
+    }
+
+    /// The arguments and result of `Echo::echo_short` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __EchoEchoShortCall {
+        pub(crate) v: Option<i16>,
+        pub(crate) ret: Option<Result<i16, ::rustorb_core::SystemException>>,
+    }
+
+    /// The arguments and result of `Echo::echo_ushort` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __EchoEchoUshortCall {
+        pub(crate) v: Option<u16>,
+        pub(crate) ret: Option<Result<u16, ::rustorb_core::SystemException>>,
+    }
+
+    /// The arguments and result of `Echo::echo_long` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __EchoEchoLongCall {
+        pub(crate) v: Option<i32>,
+        pub(crate) ret: Option<Result<i32, ::rustorb_core::SystemException>>,
+    }
+
+    /// The arguments and result of `Echo::echo_ulong` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __EchoEchoUlongCall {
+        pub(crate) v: Option<u32>,
+        pub(crate) ret: Option<Result<u32, ::rustorb_core::SystemException>>,
+    }
+
+    /// The arguments and result of `Echo::echo_longlong` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __EchoEchoLonglongCall {
+        pub(crate) v: Option<i64>,
+        pub(crate) ret: Option<Result<i64, ::rustorb_core::SystemException>>,
+    }
+
+    /// The arguments and result of `Echo::echo_ulonglong` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __EchoEchoUlonglongCall {
+        pub(crate) v: Option<u64>,
+        pub(crate) ret: Option<Result<u64, ::rustorb_core::SystemException>>,
+    }
+
+    /// The arguments and result of `Echo::echo_float` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __EchoEchoFloatCall {
+        pub(crate) v: Option<f32>,
+        pub(crate) ret: Option<Result<f32, ::rustorb_core::SystemException>>,
+    }
+
+    /// The arguments and result of `Echo::echo_double` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __EchoEchoDoubleCall {
+        pub(crate) v: Option<f64>,
+        pub(crate) ret: Option<Result<f64, ::rustorb_core::SystemException>>,
+    }
+
+    /// The arguments and result of `Echo::echo_string` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __EchoEchoStringCall {
+        pub(crate) v: *const str,
+        pub(crate) ret: Option<Result<::std::string::String, ::rustorb_core::SystemException>>,
+    }
+
+    /// The arguments and result of `Echo::echo_wstring` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __EchoEchoWstringCall {
+        pub(crate) v: *const str,
+        pub(crate) ret: Option<Result<::std::string::String, ::rustorb_core::SystemException>>,
+    }
+
+    /// The arguments and result of `Echo::echo_color` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __EchoEchoColorCall {
+        pub(crate) v: Option<Color>,
+        pub(crate) ret: Option<Result<Color, ::rustorb_core::SystemException>>,
+    }
+
+    /// The arguments and result of `Echo::echo_point` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __EchoEchoPointCall {
+        pub(crate) v: *const Point,
+        pub(crate) ret: Option<Result<Point, ::rustorb_core::SystemException>>,
+    }
+
+    /// The arguments and result of `Echo::echo_record` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __EchoEchoRecordCall {
+        pub(crate) v: *const Record,
+        pub(crate) ret: Option<Result<Record, ::rustorb_core::SystemException>>,
+    }
+
+    /// The arguments and result of `Echo::echo_records` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __EchoEchoRecordsCall {
+        pub(crate) v: *const [Record],
+        pub(crate) ret: Option<Result<RecordSeq, ::rustorb_core::SystemException>>,
+    }
+
+    /// The arguments and result of `Echo::echo_value` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __EchoEchoValueCall {
+        pub(crate) v: *const Value,
+        pub(crate) ret: Option<Result<Value, ::rustorb_core::SystemException>>,
+    }
+
+    /// The arguments and result of `Echo::echo_shade` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __EchoEchoShadeCall {
+        pub(crate) v: *const Shade,
+        pub(crate) ret: Option<Result<Shade, ::rustorb_core::SystemException>>,
+    }
+
+    /// The arguments and result of `Echo::echo_long_array` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __EchoEchoLongArrayCall {
+        pub(crate) v: *const LongArray,
+        pub(crate) ret: Option<Result<LongArray, ::rustorb_core::SystemException>>,
+    }
+
+    /// The arguments and result of `Echo::echo_matrix` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __EchoEchoMatrixCall {
+        pub(crate) v: *const Matrix,
+        pub(crate) ret: Option<Result<Matrix, ::rustorb_core::SystemException>>,
+    }
+
+    /// The arguments and result of `Echo::echo_long_seq` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __EchoEchoLongSeqCall {
+        pub(crate) v: *const [i32],
+        pub(crate) ret: Option<Result<LongSeq, ::rustorb_core::SystemException>>,
+    }
+
+    /// The arguments and result of `Echo::echo_string_seq` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __EchoEchoStringSeqCall {
+        pub(crate) v: *const [::std::string::String],
+        pub(crate) ret: Option<Result<StringSeq, ::rustorb_core::SystemException>>,
+    }
+
+    /// The arguments and result of `Echo::echo_octets` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __EchoEchoOctetsCall {
+        pub(crate) v: *const [u8],
+        pub(crate) ret: Option<Result<OctetSeq, ::rustorb_core::SystemException>>,
+    }
+
+    /// The arguments and result of `Echo::swap` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __EchoSwapCall {
+        pub(crate) a: *mut i32,
+        pub(crate) b: *mut i32,
+        pub(crate) ret: Option<Result<i32, ::rustorb_core::SystemException>>,
+    }
+
+    /// The arguments and result of `Echo::divide` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __EchoDivideCall {
+        pub(crate) a: Option<i32>,
+        pub(crate) b: Option<i32>,
+        pub(crate) ret: Option<Result<(i32, i32), echo::DivideError>>,
+    }
+
+    /// The arguments and result of `Echo::make` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __EchoMakeCall {
+        pub(crate) x: Option<i32>,
+        pub(crate) ret: Option<Result<(Point, Record), ::rustorb_core::SystemException>>,
+    }
+
+    /// The arguments and result of `Echo::fail` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __EchoFailCall {
+        pub(crate) code: Option<i32>,
+        pub(crate) reason: *const str,
+        pub(crate) ret: Option<Result<(), echo::FailError>>,
+    }
+
+    /// The arguments and result of `Echo::fail_system` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __EchoFailSystemCall {
+        pub(crate) ret: Option<Result<(), ::rustorb_core::SystemException>>,
+    }
+
+    /// The arguments and result of `Echo::counter` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __EchoCounterCall {
+        pub(crate) ret: Option<Result<i32, ::rustorb_core::SystemException>>,
+    }
+
+    /// The arguments and result of `Echo::set_counter` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __EchoSetCounterCall {
+        pub(crate) value: Option<i32>,
+        pub(crate) ret: Option<Result<(), ::rustorb_core::SystemException>>,
+    }
+
+    /// The arguments and result of `Echo::name` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __EchoNameCall {
+        pub(crate) ret: Option<Result<::std::string::String, ::rustorb_core::SystemException>>,
+    }
+
+    /// The arguments and result of `Echo::posted` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __EchoPostedCall {
+        pub(crate) ret: Option<Result<StringSeq, ::rustorb_core::SystemException>>,
+    }
+
+    /// The arguments and result of `Echo::self_ref` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __EchoSelfRefCall {
+        pub(crate) ret:
+            Option<Result<::std::option::Option<Echo>, ::rustorb_core::SystemException>>,
+    }
+
+    /// The arguments and result of `Echo::trigger` for a call in the same process.
+    ///
+    /// Only the generated stubs make one, with pointers to their own
+    /// arguments; crate-private so that no other code can hand the
+    /// skeleton a record whose pointers are not valid.
+    #[doc(hidden)]
+    #[allow(
+        non_camel_case_types,
+        missing_debug_implementations,
+        clippy::type_complexity
+    )]
+    pub(crate) struct __EchoTriggerCall {
+        pub(crate) message: *const str,
+        pub(crate) ret: Option<Result<::std::string::String, echo::TriggerError>>,
     }
 
     impl ::rustorb_core::idl::IdlType for Echo {
@@ -3079,6 +4284,355 @@ pub mod interop_test {
                     Ok(())
                 }
                 _ => Err(::rustorb_core::idl::unknown_operation()),
+            }
+        }
+
+        #[allow(unused_variables)]
+        fn call_typed(
+            &self,
+            operation: &str,
+            call: &mut dyn ::std::any::Any,
+        ) -> Result<bool, ::rustorb_core::SystemException> {
+            match operation {
+                "echo_boolean" => {
+                    let Some(call) = call.downcast_mut::<__EchoEchoBooleanCall>() else {
+                        return Ok(false);
+                    };
+                    let Some(v) = call.v.take() else {
+                        return Ok(false);
+                    };
+                    call.ret = Some(self.0.echo_boolean(v));
+                    Ok(true)
+                }
+                "echo_octet" => {
+                    let Some(call) = call.downcast_mut::<__EchoEchoOctetCall>() else {
+                        return Ok(false);
+                    };
+                    let Some(v) = call.v.take() else {
+                        return Ok(false);
+                    };
+                    call.ret = Some(self.0.echo_octet(v));
+                    Ok(true)
+                }
+                "echo_char" => {
+                    let Some(call) = call.downcast_mut::<__EchoEchoCharCall>() else {
+                        return Ok(false);
+                    };
+                    let Some(v) = call.v.take() else {
+                        return Ok(false);
+                    };
+                    call.ret = Some(self.0.echo_char(v));
+                    Ok(true)
+                }
+                "echo_wchar" => {
+                    let Some(call) = call.downcast_mut::<__EchoEchoWcharCall>() else {
+                        return Ok(false);
+                    };
+                    let Some(v) = call.v.take() else {
+                        return Ok(false);
+                    };
+                    call.ret = Some(self.0.echo_wchar(v));
+                    Ok(true)
+                }
+                "echo_short" => {
+                    let Some(call) = call.downcast_mut::<__EchoEchoShortCall>() else {
+                        return Ok(false);
+                    };
+                    let Some(v) = call.v.take() else {
+                        return Ok(false);
+                    };
+                    call.ret = Some(self.0.echo_short(v));
+                    Ok(true)
+                }
+                "echo_ushort" => {
+                    let Some(call) = call.downcast_mut::<__EchoEchoUshortCall>() else {
+                        return Ok(false);
+                    };
+                    let Some(v) = call.v.take() else {
+                        return Ok(false);
+                    };
+                    call.ret = Some(self.0.echo_ushort(v));
+                    Ok(true)
+                }
+                "echo_long" => {
+                    let Some(call) = call.downcast_mut::<__EchoEchoLongCall>() else {
+                        return Ok(false);
+                    };
+                    let Some(v) = call.v.take() else {
+                        return Ok(false);
+                    };
+                    call.ret = Some(self.0.echo_long(v));
+                    Ok(true)
+                }
+                "echo_ulong" => {
+                    let Some(call) = call.downcast_mut::<__EchoEchoUlongCall>() else {
+                        return Ok(false);
+                    };
+                    let Some(v) = call.v.take() else {
+                        return Ok(false);
+                    };
+                    call.ret = Some(self.0.echo_ulong(v));
+                    Ok(true)
+                }
+                "echo_longlong" => {
+                    let Some(call) = call.downcast_mut::<__EchoEchoLonglongCall>() else {
+                        return Ok(false);
+                    };
+                    let Some(v) = call.v.take() else {
+                        return Ok(false);
+                    };
+                    call.ret = Some(self.0.echo_longlong(v));
+                    Ok(true)
+                }
+                "echo_ulonglong" => {
+                    let Some(call) = call.downcast_mut::<__EchoEchoUlonglongCall>() else {
+                        return Ok(false);
+                    };
+                    let Some(v) = call.v.take() else {
+                        return Ok(false);
+                    };
+                    call.ret = Some(self.0.echo_ulonglong(v));
+                    Ok(true)
+                }
+                "echo_float" => {
+                    let Some(call) = call.downcast_mut::<__EchoEchoFloatCall>() else {
+                        return Ok(false);
+                    };
+                    let Some(v) = call.v.take() else {
+                        return Ok(false);
+                    };
+                    call.ret = Some(self.0.echo_float(v));
+                    Ok(true)
+                }
+                "echo_double" => {
+                    let Some(call) = call.downcast_mut::<__EchoEchoDoubleCall>() else {
+                        return Ok(false);
+                    };
+                    let Some(v) = call.v.take() else {
+                        return Ok(false);
+                    };
+                    call.ret = Some(self.0.echo_double(v));
+                    Ok(true)
+                }
+                "echo_string" => {
+                    let Some(call) = call.downcast_mut::<__EchoEchoStringCall>() else {
+                        return Ok(false);
+                    };
+                    // SAFETY: the stub's argument, alive while it waits for this call.
+                    let v = unsafe { &*call.v };
+                    call.ret = Some(self.0.echo_string(v));
+                    Ok(true)
+                }
+                "echo_wstring" => {
+                    let Some(call) = call.downcast_mut::<__EchoEchoWstringCall>() else {
+                        return Ok(false);
+                    };
+                    // SAFETY: the stub's argument, alive while it waits for this call.
+                    let v = unsafe { &*call.v };
+                    call.ret = Some(self.0.echo_wstring(v));
+                    Ok(true)
+                }
+                "echo_color" => {
+                    let Some(call) = call.downcast_mut::<__EchoEchoColorCall>() else {
+                        return Ok(false);
+                    };
+                    let Some(v) = call.v.take() else {
+                        return Ok(false);
+                    };
+                    call.ret = Some(self.0.echo_color(v));
+                    Ok(true)
+                }
+                "echo_point" => {
+                    let Some(call) = call.downcast_mut::<__EchoEchoPointCall>() else {
+                        return Ok(false);
+                    };
+                    // SAFETY: the stub's argument, alive while it waits for this call.
+                    let v = unsafe { &*call.v };
+                    call.ret = Some(self.0.echo_point(v));
+                    Ok(true)
+                }
+                "echo_record" => {
+                    let Some(call) = call.downcast_mut::<__EchoEchoRecordCall>() else {
+                        return Ok(false);
+                    };
+                    // SAFETY: the stub's argument, alive while it waits for this call.
+                    let v = unsafe { &*call.v };
+                    call.ret = Some(self.0.echo_record(v));
+                    Ok(true)
+                }
+                "echo_records" => {
+                    let Some(call) = call.downcast_mut::<__EchoEchoRecordsCall>() else {
+                        return Ok(false);
+                    };
+                    // SAFETY: the stub's argument, alive while it waits for this call.
+                    let v = unsafe { &*call.v };
+                    call.ret = Some(self.0.echo_records(v));
+                    Ok(true)
+                }
+                "echo_value" => {
+                    let Some(call) = call.downcast_mut::<__EchoEchoValueCall>() else {
+                        return Ok(false);
+                    };
+                    // SAFETY: the stub's argument, alive while it waits for this call.
+                    let v = unsafe { &*call.v };
+                    call.ret = Some(self.0.echo_value(v));
+                    Ok(true)
+                }
+                "echo_shade" => {
+                    let Some(call) = call.downcast_mut::<__EchoEchoShadeCall>() else {
+                        return Ok(false);
+                    };
+                    // SAFETY: the stub's argument, alive while it waits for this call.
+                    let v = unsafe { &*call.v };
+                    call.ret = Some(self.0.echo_shade(v));
+                    Ok(true)
+                }
+                "echo_long_array" => {
+                    let Some(call) = call.downcast_mut::<__EchoEchoLongArrayCall>() else {
+                        return Ok(false);
+                    };
+                    // SAFETY: the stub's argument, alive while it waits for this call.
+                    let v = unsafe { &*call.v };
+                    call.ret = Some(self.0.echo_long_array(v));
+                    Ok(true)
+                }
+                "echo_matrix" => {
+                    let Some(call) = call.downcast_mut::<__EchoEchoMatrixCall>() else {
+                        return Ok(false);
+                    };
+                    // SAFETY: the stub's argument, alive while it waits for this call.
+                    let v = unsafe { &*call.v };
+                    call.ret = Some(self.0.echo_matrix(v));
+                    Ok(true)
+                }
+                "echo_long_seq" => {
+                    let Some(call) = call.downcast_mut::<__EchoEchoLongSeqCall>() else {
+                        return Ok(false);
+                    };
+                    // SAFETY: the stub's argument, alive while it waits for this call.
+                    let v = unsafe { &*call.v };
+                    call.ret = Some(self.0.echo_long_seq(v));
+                    Ok(true)
+                }
+                "echo_string_seq" => {
+                    let Some(call) = call.downcast_mut::<__EchoEchoStringSeqCall>() else {
+                        return Ok(false);
+                    };
+                    // SAFETY: the stub's argument, alive while it waits for this call.
+                    let v = unsafe { &*call.v };
+                    call.ret = Some(self.0.echo_string_seq(v));
+                    Ok(true)
+                }
+                "echo_octets" => {
+                    let Some(call) = call.downcast_mut::<__EchoEchoOctetsCall>() else {
+                        return Ok(false);
+                    };
+                    // SAFETY: the stub's argument, alive while it waits for this call.
+                    let v = unsafe { &*call.v };
+                    call.ret = Some(self.0.echo_octets(v));
+                    Ok(true)
+                }
+                "swap" => {
+                    let Some(call) = call.downcast_mut::<__EchoSwapCall>() else {
+                        return Ok(false);
+                    };
+                    // SAFETY: the stub's argument, alive while it waits for this call.
+                    let a = unsafe { &mut *call.a };
+                    // SAFETY: the stub's argument, alive while it waits for this call.
+                    let b = unsafe { &mut *call.b };
+                    call.ret = Some(self.0.swap(a, b));
+                    Ok(true)
+                }
+                "divide" => {
+                    let Some(call) = call.downcast_mut::<__EchoDivideCall>() else {
+                        return Ok(false);
+                    };
+                    let Some(a) = call.a.take() else {
+                        return Ok(false);
+                    };
+                    let Some(b) = call.b.take() else {
+                        return Ok(false);
+                    };
+                    call.ret = Some(self.0.divide(a, b));
+                    Ok(true)
+                }
+                "make" => {
+                    let Some(call) = call.downcast_mut::<__EchoMakeCall>() else {
+                        return Ok(false);
+                    };
+                    let Some(x) = call.x.take() else {
+                        return Ok(false);
+                    };
+                    call.ret = Some(self.0.make(x));
+                    Ok(true)
+                }
+                "fail" => {
+                    let Some(call) = call.downcast_mut::<__EchoFailCall>() else {
+                        return Ok(false);
+                    };
+                    let Some(code) = call.code.take() else {
+                        return Ok(false);
+                    };
+                    // SAFETY: the stub's argument, alive while it waits for this call.
+                    let reason = unsafe { &*call.reason };
+                    call.ret = Some(self.0.fail(code, reason));
+                    Ok(true)
+                }
+                "fail_system" => {
+                    let Some(call) = call.downcast_mut::<__EchoFailSystemCall>() else {
+                        return Ok(false);
+                    };
+                    call.ret = Some(self.0.fail_system());
+                    Ok(true)
+                }
+                "_get_counter" => {
+                    let Some(call) = call.downcast_mut::<__EchoCounterCall>() else {
+                        return Ok(false);
+                    };
+                    call.ret = Some(self.0.counter());
+                    Ok(true)
+                }
+                "_set_counter" => {
+                    let Some(call) = call.downcast_mut::<__EchoSetCounterCall>() else {
+                        return Ok(false);
+                    };
+                    let Some(value) = call.value.take() else {
+                        return Ok(false);
+                    };
+                    call.ret = Some(self.0.set_counter(value));
+                    Ok(true)
+                }
+                "_get_name" => {
+                    let Some(call) = call.downcast_mut::<__EchoNameCall>() else {
+                        return Ok(false);
+                    };
+                    call.ret = Some(self.0.name());
+                    Ok(true)
+                }
+                "posted" => {
+                    let Some(call) = call.downcast_mut::<__EchoPostedCall>() else {
+                        return Ok(false);
+                    };
+                    call.ret = Some(self.0.posted());
+                    Ok(true)
+                }
+                "self_ref" => {
+                    let Some(call) = call.downcast_mut::<__EchoSelfRefCall>() else {
+                        return Ok(false);
+                    };
+                    call.ret = Some(self.0.self_ref());
+                    Ok(true)
+                }
+                "trigger" => {
+                    let Some(call) = call.downcast_mut::<__EchoTriggerCall>() else {
+                        return Ok(false);
+                    };
+                    // SAFETY: the stub's argument, alive while it waits for this call.
+                    let message = unsafe { &*call.message };
+                    call.ret = Some(self.0.trigger(message));
+                    Ok(true)
+                }
+                _ => Ok(false),
             }
         }
     }
