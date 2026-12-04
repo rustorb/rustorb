@@ -1084,8 +1084,8 @@ fn request_from_prefix_matches_request_parts() {
                     continue;
                 }
                 let mut a = from.unwrap();
-                let mut b = MessageEncoder::request_parts(version, order, &parts(0x0102_0304))
-                    .unwrap();
+                let mut b =
+                    MessageEncoder::request_parts(version, order, &parts(0x0102_0304)).unwrap();
                 a.body().write_u32(1);
                 b.body().write_u32(1);
                 assert_eq!(a.finish().unwrap(), b.finish().unwrap());
@@ -1096,5 +1096,35 @@ fn request_from_prefix_matches_request_parts() {
     assert_eq!(
         MessageEncoder::request_from_prefix(reply.header_bytes(), 1).unwrap_err(),
         Error::InvalidPrefix
+    );
+}
+
+/// A message decoded in place from a buffer that holds more than it is the
+/// message decoded on its own; its body is the same bytes.
+#[test]
+fn decode_shared_matches_decode_message() {
+    for msg in [REQUEST_1_2_LE, REQUEST_1_0_BE] {
+        let mut buf = vec![0xAA; 5];
+        buf.extend_from_slice(msg);
+        buf.extend_from_slice(&[0xBB; 7]);
+        let buf = std::sync::Arc::new(buf);
+        let shared = rustorb_giop::decode_shared(&buf, 5..5 + msg.len()).unwrap();
+        let alone = decode_message(msg).unwrap();
+        assert_eq!(shared, alone);
+        let (Message::Request { body: a, .. }, Message::Request { body: b, .. }) =
+            (&shared.1, &alone.1)
+        else {
+            panic!("not requests");
+        };
+        assert_eq!(a.as_bytes(), b.as_bytes());
+        assert_eq!(a.decoder().read_i32().ok(), b.decoder().read_i32().ok());
+    }
+    // A first fragment is not a whole message.
+    let mut first = REQUEST_1_2_LE.to_vec();
+    first[6] |= 0x02;
+    let buf = std::sync::Arc::new(first);
+    assert_eq!(
+        rustorb_giop::decode_shared(&buf, 0..buf.len()).unwrap_err(),
+        Error::NotWhole
     );
 }
