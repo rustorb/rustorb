@@ -17,7 +17,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fmt;
 use std::panic::{self, AssertUnwindSafe};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
 use std::thread::{self, ThreadId};
 
@@ -570,6 +570,9 @@ pub(crate) struct ManagerInner {
     /// `get_id`: unique among the managers that exist in the ORB.
     id: String,
     state: Mutex<ManagerState>,
+    /// Whether `state.state` is `Active`, for [`is_active`](Self::is_active)
+    /// without the lock: written with it.
+    active: AtomicBool,
     activity: Arc<Activity>,
     server: Weak<Server>,
     /// The POAs the manager manages.
@@ -619,6 +622,7 @@ impl PoaManager {
                 state: PoaManagerState::Holding,
                 held: VecDeque::new(),
             }),
+            active: AtomicBool::new(false),
             activity: Arc::default(),
             server: Arc::downgrade(server),
             poas: Mutex::default(),
@@ -649,6 +653,7 @@ impl PoaManager {
                 return Err(PoaError::AdapterInactive);
             }
             st.state = PoaManagerState::Active;
+            self.inner.active.store(true, Ordering::Release);
             trace::info!("POA manager active");
             std::mem::take(&mut st.held)
         };
@@ -719,6 +724,9 @@ impl PoaManager {
                 return Err(PoaError::AdapterInactive);
             }
             st.state = state;
+            self.inner
+                .active
+                .store(state == PoaManagerState::Active, Ordering::Release);
             trace::info!("POA manager {state:?}");
             if state == PoaManagerState::Holding {
                 return Ok(());
@@ -832,7 +840,7 @@ impl ManagerInner {
     /// Whether requests run now (a colocated call may then skip
     /// [`dispatch`](Self::dispatch)).
     pub(crate) fn is_active(&self) -> bool {
-        self.state.lock().unwrap().state == PoaManagerState::Active
+        self.active.load(Ordering::Acquire)
     }
 
     /// Whether a `LocateRequest` may answer `OBJECT_HERE`.
@@ -881,6 +889,7 @@ impl ManagerInner {
         let held = {
             let mut st = self.state.lock().unwrap();
             st.state = PoaManagerState::Inactive;
+            self.active.store(false, Ordering::Release);
             std::mem::take(&mut st.held)
         };
         drop(held);

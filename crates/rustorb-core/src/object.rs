@@ -350,17 +350,17 @@ impl ObjectRef {
         if self.orb.check_running().is_err() || self.orb.interceptors().is_some() {
             return Ok(false);
         }
-        let ior = self.current_target();
+        // Kept for the IOR calls go to now: a forward drops it.
         let cached = self
             .targets
             .lock()
             .unwrap()
             .as_ref()
-            .filter(|t| Arc::ptr_eq(&t.ior, &ior))
             .and_then(|t| t.local.as_ref().and_then(WeakTypedTarget::upgrade));
         let target = match cached {
             Some(target) => target,
             None => {
+                let ior = self.current_target();
                 let targets = self.targets(&ior);
                 let Some(ep) = targets.first() else {
                     return Ok(false);
@@ -383,12 +383,22 @@ impl ObjectRef {
         } else {
             // Found again on the next call: the POA may have been
             // destroyed, or the object deactivated.
-            self.keep_typed_target(&ior, None);
+            if let Some(t) = &mut *self.targets.lock().unwrap() {
+                t.local = None;
+            }
         }
         Ok(done)
     }
 
+    /// Keeps `local` as the typed target of `ior` if calls still go to
+    /// `ior` (checked under the forward's lock, which
+    /// [`set_forward`](Self::set_forward) takes before it drops the kept
+    /// target).
     fn keep_typed_target(&self, ior: &Arc<Ior>, local: Option<WeakTypedTarget>) {
+        let forward = self.forward.lock().unwrap();
+        if !Arc::ptr_eq(forward.as_ref().unwrap_or(&self.ior), ior) {
+            return;
+        }
         if let Some(t) = &mut *self.targets.lock().unwrap() {
             if Arc::ptr_eq(&t.ior, ior) {
                 t.local = local;
@@ -405,6 +415,10 @@ impl ObjectRef {
 
     fn set_forward(&self, ior: Option<Arc<Ior>>) {
         *self.forward.lock().unwrap() = ior;
+        // The typed target was the old IOR's.
+        if let Some(t) = &mut *self.targets.lock().unwrap() {
+            t.local = None;
+        }
     }
 }
 
