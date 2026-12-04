@@ -31,6 +31,12 @@ use crate::{ClientAuth, TlsOptions};
 const PLAIN_CHUNK: usize = 64 * 1024;
 
 fn provider() -> Arc<CryptoProvider> {
+    // rustls 0.23.48 deprecates ring's provider (no post-quantum key
+    // exchange). rustorb stays on ring until
+    // the provider is chosen on purpose; Cargo.lock pins an earlier
+    // rustls, but builds outside the workspace (examples/rust) get the
+    // newest one.
+    #[allow(deprecated)]
     Arc::new(rustls::crypto::ring::default_provider())
 }
 
