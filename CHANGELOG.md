@@ -7,11 +7,17 @@ break the API).
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-05
+
+Takes out the server queue of 0.8.1 for requests that stream in (#259),
+which made oneway over `giop:unix` six times slower. No API changes.
+
 ### Fixed
 
 - Server oneway over `giop:unix` was down from 689,000 to 109,000 calls/s
   in 0.8.1: the queue for requests that stream in (#259) is taken out
-  again. Over TCP it was only fast in some runs (docs/oneway-pipeline.md).
+  again. Over TCP it was only fast in some runs (docs/oneway-pipeline.md,
+  #261).
 
 ## [0.8.1] - 2026-12-05
 
@@ -673,7 +679,9 @@ omniORBpy, and valuetypes in JacORB on Java 17).
   cycles; Java relies on the GC) (#85)
 - On Windows the read path of #66 / #67 falls back to the I/O task (#86)
 
-[Unreleased]: https://github.com/rustorb/rustorb/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/rustorb/rustorb/compare/v0.8.2...HEAD
+[0.8.2]: https://github.com/rustorb/rustorb/compare/v0.8.1...v0.8.2
+[0.8.1]: https://github.com/rustorb/rustorb/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/rustorb/rustorb/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/rustorb/rustorb/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/rustorb/rustorb/compare/v0.6.0...v0.7.0
