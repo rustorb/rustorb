@@ -415,8 +415,7 @@ fn many_threads_share_one_connection() {
     server.destroy().unwrap();
 }
 
-/// Requests that stream in on one connection go to its queue and a pool
-/// thread (docs/oneway-pipeline.md): the servant still gets them in the
+/// Requests that stream in on one connection reach the servant in the
 /// order they were sent, and a call sent after them replies after they
 /// ran. The follow linger is long here: a thread that stalls longer than
 /// it (a loaded CI machine) hands the requests behind it to threads of

@@ -42,10 +42,6 @@ impl std::fmt::Display for PeerAddr {
 /// are read straight into their own buffer.
 const READ_AHEAD: usize = 16 * 1024;
 
-/// A wait for the socket shorter than this ended without the thread going
-/// to sleep: the data was there ([`Inbound::streaming`]).
-const READY_WAIT: Duration = Duration::from_micros(5);
-
 /// While a large message comes in, the socket counts as readable only
 /// once this much more of it (or all the rest, if less) has arrived
 /// ([`ReadHalf::set_recv_low_water`]): the reader then wakes once for
@@ -442,10 +438,6 @@ pub(crate) struct Inbound {
     /// the runtime has seen no readiness (the thread's reads bypass it,
     /// and the rest of a large message may have arrived already).
     handed_back: AtomicBool,
-    /// The message a thread read last was there already (it read it
-    /// without waiting, or its wait ended at once), or more is buffered:
-    /// requests are streaming in ([`Inbound::streaming`]).
-    streaming: AtomicBool,
     /// When the busy turn off the poller began (nanoseconds after
     /// [`epoch`], 0 when not in one), for [`Inbound::overdue`].
     busy_at: AtomicU64,
@@ -496,7 +488,6 @@ impl Inbound {
             }),
             back: Notify::new(),
             handed_back: AtomicBool::new(false),
-            streaming: AtomicBool::new(false),
             busy_at: AtomicU64::new(0),
             turns: AtomicU64::new(0),
             listed: AtomicBool::new(false),
@@ -681,10 +672,8 @@ impl Inbound {
         };
         let mut wait = wait_first && side.held.is_none() && !side.reader.has_buffered();
         let mut waited = false;
-        let mut ready = true;
         loop {
             if wait {
-                let start = Instant::now();
                 if !(spin_readable(stream, self.spin, until) || wait_readable(stream, until)) {
                     stats::count(Counter::thread_read_timeouts);
                     drop(side);
@@ -692,18 +681,11 @@ impl Inbound {
                     return Here::TimedOut;
                 }
                 waited = true;
-                // A wait that ended at once found the data there: no
-                // thread went to sleep and was woken.
-                if start.elapsed() > READY_WAIT {
-                    ready = false;
-                }
             }
             wait = true;
             let next = side.next(stream, &mut read, true);
             if matches!(next, Ok(Some(_))) {
                 side.waited = waited;
-                self.streaming
-                    .store(ready || side.reader.has_buffered(), Ordering::Relaxed);
             }
             match next {
                 Ok(Some((version, msg))) => {
@@ -728,15 +710,6 @@ impl Inbound {
                 }
             }
         }
-    }
-
-    /// Whether requests are streaming in: more of the next message is
-    /// buffered already, or the message the thread read last was there
-    /// when it looked. The server then hands the request to its
-    /// connection's queue and goes on reading
-    /// (docs/oneway-pipeline.md).
-    pub(crate) fn streaming(&self) -> bool {
-        self.streaming.load(Ordering::Relaxed)
     }
 
     /// Leaves a message the thread read, and does not handle, for the
