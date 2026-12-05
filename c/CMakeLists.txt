@@ -12,7 +12,7 @@
 # CMAKE_INSTALL_PREFIX.
 
 cmake_minimum_required(VERSION 3.16)
-project(rustorb_c VERSION 0.8.1 LANGUAGES C)
+project(rustorb_c VERSION 0.8.2 LANGUAGES C)
 
 set(CMAKE_C_STANDARD 99)
 set(CMAKE_C_STANDARD_REQUIRED ON)
