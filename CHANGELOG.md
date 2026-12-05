@@ -7,6 +7,12 @@ break the API).
 
 ## [Unreleased]
 
+### Fixed
+
+- Server oneway over `giop:unix` was down from 689,000 to 109,000 calls/s
+  in 0.8.1: the queue for requests that stream in (#259) is taken out
+  again. Over TCP it was only fast in some runs (docs/oneway-pipeline.md).
+
 ## [0.8.1] - 2026-12-05
 
 Calls cost less CPU after 0.8.0 (#226, #245, #210), and rustorb-cdr can
