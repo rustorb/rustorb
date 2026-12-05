@@ -137,13 +137,6 @@ counters! {
     /// A call ran on a servant of this process with the generated Rust
     /// types, without CDR (`ObjectRef::call_typed`).
     local_typed,
-    /// Requests the thread reading a connection put in its queue for a
-    /// pool thread (docs/oneway-pipeline.md).
-    queue_pushes,
-    /// Pool threads started on a connection's queue.
-    queue_runs,
-    /// Queues a long upcall held up, handed to threads of their own.
-    queue_overdue,
     /// Server messages (or their rest) left to the connection's writer
     /// task.
     outbox_queued,
