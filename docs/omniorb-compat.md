@@ -32,6 +32,24 @@ import CosNaming
 
 アプリケーションのスタブは `rustorb-idl -bpython` で生成する（omniidl の生成物は omniORBpy の内部 API を呼ぶので使えない）。
 
+## OpenRTM-aist-Python を rustorb でビルドする
+
+OpenRTM-aist-Python は ORB を選ぶ設定を持たないが、ビルド時に IDL からスタブを作るコマンド（[RTM-Python-build-idl](https://github.com/OpenRTM/RTM-Python-build-idl) の `build_idl`）は IDL コンパイラを `omniidl` オプションで替えられる。`rustorb-idl` は omniidl と同じ引数（`-bpython -I -C`）を受け付けるので、これを `rustorb-idl` にして、omniORBpy の代わりに rustorb と互換パッケージを入れれば、OpenRTM-aist-Python を書き換えずに rustorb の上で動く。omniORBpy で使う通常のビルドはそのまま。
+
+```sh
+pip install rustorb rustorb-idl rustorb-omniorb-compat \
+    setuptools wheel setuptools_scm \
+    "RTM-Python-build-idl@git+https://github.com/OpenRTM/RTM-Python-build-idl"
+printf '[build_idl]\nomniidl = rustorb-idl\n' > rustorb-idl.cfg
+DIST_EXTRA_CONFIG=$PWD/rustorb-idl.cfg pip install --no-build-isolation ./OpenRTM-aist-Python
+```
+
+- `DIST_EXTRA_CONFIG` は setuptools が読む追加の設定ファイル。`build_idl` の `omniidl` オプションをここで渡す（`pip install` からはコマンドのオプションを直接渡せない）
+- `--no-build-isolation` が要る。分離したビルド環境では、そこから起動した `rustorb-idl`（Python のスクリプト）が自分のパッケージを import できない
+- アプリケーションの RTC は、`omniidl -bpython` の代わりに `rustorb-idl -bpython` で作ったスタブを使う
+
+OpenRTM-aist-Python の e1836de（2026-12-01）でビルドし、`SimpleIO`・`SeqIO`・`SimpleService` の例が rustorb 同士で動くことを確かめた。
+
 ## 対象 API の洗い出し
 
 OpenRTM-aist-Python（[OpenRTM/OpenRTM-aist-Python](https://github.com/OpenRTM/OpenRTM-aist-Python) の b58852f）が使う `omniORB` の API を grep で洗い出し、ライブラリ本体（`examples` 以外）で使うものを入れた。
@@ -48,6 +66,11 @@ OpenRTM-aist-Python（[OpenRTM/OpenRTM-aist-Python](https://github.com/OpenRTM/O
 | `CORBA.Object._nil`、`PortableServer.POA._nil` | 初期値 | rustorb の `CORBA.Object` に追加 |
 | `activate_object_with_id("文字列", servant)` | INS POA への登録 | rustorb の POA が str を UTF-8 で受け付ける |
 | `-ORBendPointPublish all(addr)` | `corba.endpoints: all`（既定値） | rustorb のコアが受け付ける |
+| `Skeleton._omni_op_d` | `ManagerServant.py`（`ManagerForwarder` に全オペレーションを定義する。import 時に動く） | スケルトンのオペレーション名の辞書（基底インターフェースのものも含む。値は rustorb の記録） |
+| `omniORB.LOCATION_FORWARD(objref, permanent)` | `ManagerServant.py`（`corba.bidirectional_giop: YES` のとき、INS POA のマネージャへの要求を BiDir の POA のマネージャへ転送） | サーバントが送出すると `LOCATION_FORWARD` で応答する（rustorb のコアに `ServerReply::location_forward` を追加） |
+| `from omniORB import BiDirPolicy` | 同上（BiDirectional ポリシーの POA） | rustorb の `BiDirPolicy` |
+
+最後の3つは e1836de（2026-11-17 の e18ba9f で追加）で増えたもの。`_omni_op_d` が無いと `import OpenRTM_aist` が失敗する。
 
 rtshell（[OpenRTM/rtshell](https://github.com/OpenRTM/rtshell) の d35459c）とそれが使う rtctree（[OpenRTM/rtctree](https://github.com/OpenRTM/rtctree) の 9803b6b）からも同じように洗い出した。
 
@@ -137,7 +160,7 @@ rustorb では `resolve_initial_references("omniINSPOA")` で同じ性質の POA
 
 ## 相互接続
 
-`interop/run-openrtm.sh` が OpenRTM-aist-Python・rtshell・rtctree（固定のコミット）を取得し、次の2つを omniORB のイメージで動かす。イメージには OpenRTM-aist（C++、[OpenRTM/OpenRTM-aist](https://github.com/OpenRTM/OpenRTM-aist) の 7e08ae0）の例を omniORB 4.3 でビルドして入れてある。
+`interop/run-openrtm.sh` が OpenRTM-aist-Python（e1836de）・rtshell・rtctree（固定のコミット）を取得し、次の2つを omniORB のイメージで動かす。イメージには OpenRTM-aist（C++、[OpenRTM/OpenRTM-aist](https://github.com/OpenRTM/OpenRTM-aist) の 7e08ae0）の例を omniORB 4.3 でビルドして入れてある。
 
 ### 例の RTC の接続（`openrtm/scenarios.py`）
 

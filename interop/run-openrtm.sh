@@ -27,7 +27,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 openrtm_repo=https://github.com/OpenRTM/OpenRTM-aist-Python.git
-openrtm_ref=b58852f1ef7e515030c4673723406b7d2c749a0c
+openrtm_ref=e1836dec17deea0437f8de7f48f5d6589779d3fb
 rtshell_repo=https://github.com/OpenRTM/rtshell.git
 rtshell_ref=d35459c947f1e2e1fecbfacde2e912184b869adb
 rtctree_repo=https://github.com/OpenRTM/rtctree.git

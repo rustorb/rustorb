@@ -361,5 +361,51 @@ class InsPoaTest(unittest.TestCase):
         child.destroy(False, True)
 
 
+class ForwardTest(unittest.TestCase):
+    def test_op_d(self):
+        self.assertEqual(sorted(C__POA.Echo._omni_op_d), ["say"])
+        # with the operations of the base interfaces
+        self.assertEqual(sorted(C__POA.LoudEcho._omni_op_d), ["say", "shout"])
+        self.assertEqual(sorted(make_echo()._omni_op_d), ["say"])
+
+    def forwarder(self, target):
+        import omniORB
+
+        class Forwarder(C__POA.Echo):
+            pass
+
+        def forward(self, *args):
+            raise omniORB.LOCATION_FORWARD(target, False)
+
+        # as OpenRTM-aist-Python's ManagerForwarder does
+        for op in C__POA.Echo._omni_op_d:
+            setattr(Forwarder, op, forward)
+        return Forwarder()
+
+    def upper(self):
+        class Upper(C__POA.Echo):
+            def say(self, s):
+                return s.upper()
+
+        return Upper()
+
+    def test_location_forward(self):
+        import omniORB
+
+        poa = orb.resolve_initial_references("RootPOA")
+        target = poa.servant_to_reference(self.upper())
+        ref = poa.servant_to_reference(self.forwarder(target))
+        # in the same ORB
+        self.assertEqual(ref._narrow(C.Echo).say("abc"), "ABC")
+        # from another ORB, over IIOP
+        other = RCORBA.ORB_init(["prog"], "compat-forward-client")
+        try:
+            remote = other.string_to_object(orb.object_to_string(ref))
+            self.assertEqual(remote._narrow(C.Echo).say("def"), "DEF")
+        finally:
+            other.destroy()
+        self.assertRaises(RCORBA.BAD_PARAM, omniORB.LOCATION_FORWARD, None)
+
+
 if __name__ == "__main__":
     unittest.main()

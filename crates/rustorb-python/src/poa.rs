@@ -147,6 +147,10 @@ pub(crate) fn servant_arc(obj: &Bound<'_, PyAny>) -> PyResult<Arc<dyn Servant>> 
 enum Upcall {
     Return(Vec<Value>),
     User(usize, Value),
+    /// The method raised an exception with `_NP_forward_reference`
+    /// (omniORBpy's `omniORB.LOCATION_FORWARD` in the compatibility
+    /// package): a `LOCATION_FORWARD` reply to that object.
+    Forward(rustorb_core::ObjectRef),
 }
 
 impl Servant for PyServant {
@@ -209,6 +213,7 @@ impl Servant for PyServant {
                 let mut out = reply.user_exception(id)?;
                 encode(tc, &members, &mut out).map_err(maybe)?;
             }
+            Upcall::Forward(to) => reply.location_forward(to),
         }
         Ok(())
     }
@@ -325,6 +330,14 @@ impl PyServant {
         err: PyErr,
     ) -> Result<Upcall, SystemException> {
         let value = err.value(py);
+        let forward = value
+            .getattr("_NP_forward_reference")
+            .and_then(|r| r.getattr("_obj"))
+            .ok()
+            .and_then(|r| r.cast_into::<ObjRef>().ok());
+        if let Some(to) = forward {
+            return Ok(Upcall::Forward(to.get().obj.clone()));
+        }
         let declared = value
             .getattr("_NP_RepositoryId")
             .and_then(|id| id.extract::<String>())

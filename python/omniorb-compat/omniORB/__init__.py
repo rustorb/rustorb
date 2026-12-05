@@ -16,6 +16,8 @@ docs/omniorb-compat.md):
 - the ``omniINSPOA`` initial reference (in rustorb itself)
 - :func:`setClientCallTimeout`, :func:`setClientThreadCallTimeout`,
   :func:`setClientConnectTimeout`: client timeouts
+- :class:`LOCATION_FORWARD`: a servant forwards a request
+- ``_omni_op_d`` of skeleton classes: the names of their operations
 - minor code constants that applications compare
 """
 
@@ -168,3 +170,38 @@ def _descriptor(tc, seen):
     if k is CORBA.tk_fixed:
         return (v, tc.fixed_digits(), tc.fixed_scale())
     return v
+
+
+
+class _OpDict(object):
+    """``Skeleton._omni_op_d``: the operations of a skeleton (or servant)
+    class by name, those of its base interfaces included. Applications use
+    the names, for example to make a servant that answers every operation
+    of an interface (OpenRTM-aist-Python's ``ManagerForwarder``); the
+    values are rustorb's own operation records, not omniORBpy's
+    descriptors."""
+
+    def __get__(self, obj, cls):
+        ops = {}
+        for c in reversed(cls.__mro__):
+            ops.update(c.__dict__.get("_NP_operations", {}))
+        return ops
+
+
+PortableServer.Servant._omni_op_d = _OpDict()
+
+
+class LOCATION_FORWARD(Exception):
+    """``LOCATION_FORWARD(objref, permanent=0)``: raised by an operation of
+    a servant to answer the request with a ``LOCATION_FORWARD`` reply to
+    ``objref``; the client sends the request again there. rustorb always
+    replies ``LOCATION_FORWARD``, also for ``permanent``."""
+
+    def __init__(self, objref, permanent=0):
+        Exception.__init__(self, objref, permanent)
+        if not isinstance(objref, CORBA.Object) or getattr(objref, "_obj", None) is None:
+            raise CORBA.BAD_PARAM(0, CORBA.COMPLETED_NO)
+        self.objref = objref
+        self.permanent = permanent
+        # what rustorb's servant upcall looks for
+        self._NP_forward_reference = objref
