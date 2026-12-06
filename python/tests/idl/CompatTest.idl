@@ -37,6 +37,9 @@ module CompatTest {
   interface Echo {
     string say(in string s);
   };
+  interface LoudEcho : Echo {
+    string shout(in string s);
+  };
   struct Mixed {
     Handle h;
     State s;

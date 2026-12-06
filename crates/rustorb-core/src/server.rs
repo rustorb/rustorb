@@ -1348,7 +1348,10 @@ impl Server {
         };
         resolved.finish(&adapter, id, operation);
         match result {
-            Ok(Ok(())) => Upcall::Reply(out),
+            Ok(Ok(())) => match out.take_forward() {
+                Some(to) => Upcall::Forward(to),
+                None => Upcall::Reply(out),
+            },
             Ok(Err(e)) => Upcall::System(e),
             Err(_) => {
                 trace::warning!("servant panicked in {operation:?}");
@@ -1472,9 +1475,10 @@ impl Server {
         };
         resolved.finish(&adapter, id, &operation);
         let ending = match result {
-            Ok(Ok(())) => match out.exception_id() {
-                Some(id) => ServerEnding::Exception(ServerException::User(id.to_owned())),
-                None => ServerEnding::Reply,
+            Ok(Ok(())) => match (out.take_forward(), out.exception_id()) {
+                (Some(to), _) => ServerEnding::Forward(to),
+                (None, Some(id)) => ServerEnding::Exception(ServerException::User(id.to_owned())),
+                (None, None) => ServerEnding::Reply,
             },
             Ok(Err(e)) => ServerEnding::Exception(ServerException::System(e)),
             Err(_) => {

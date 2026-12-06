@@ -198,6 +198,9 @@ pub struct ServerReply {
     contexts: Vec<ServiceContext>,
     /// The repository id of the user exception written, if one was.
     exception_id: Option<String>,
+    /// Where the servant sent the client instead of replying
+    /// ([`location_forward`](Self::location_forward)).
+    forward: Option<Box<ObjectRef>>,
 }
 
 impl ServerReply {
@@ -233,6 +236,7 @@ impl ServerReply {
             status: ReplyStatus::NoException,
             contexts,
             exception_id: None,
+            forward: None,
         })
     }
 
@@ -250,6 +254,7 @@ impl ServerReply {
             status: ReplyStatus::NoException,
             contexts: Vec::new(),
             exception_id: None,
+            forward: None,
         }
     }
 
@@ -304,6 +309,20 @@ impl ServerReply {
     /// The repository id of the user exception written, if one was.
     pub(crate) fn exception_id(&self) -> Option<&str> {
         self.exception_id.as_deref()
+    }
+
+    /// Answers the request with a `LOCATION_FORWARD` reply to `to`
+    /// instead of the result: the client sends the request again to `to`.
+    /// What was written to the reply is dropped. This is how a servant
+    /// forwards a single request (omniORBpy's `omniORB.LOCATION_FORWARD`);
+    /// a servant manager raises `ForwardRequest` instead.
+    pub fn location_forward(&mut self, to: ObjectRef) {
+        self.forward = Some(Box::new(to));
+    }
+
+    /// The target given to [`location_forward`](Self::location_forward).
+    pub(crate) fn take_forward(&mut self) -> Option<ObjectRef> {
+        self.forward.take().map(|to| *to)
     }
 
     /// The whole reply; large octet sequences written with

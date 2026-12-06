@@ -7,6 +7,21 @@ break the API).
 
 ## [Unreleased]
 
+### Added
+
+- rustorb-omniorb-compat: `omniORB.LOCATION_FORWARD` (a servant forwards
+  a request) and `_omni_op_d` on skeleton classes, which
+  OpenRTM-aist-Python uses since 2026-11-17: without `_omni_op_d`,
+  `import OpenRTM_aist` failed on rustorb.
+- `ServerReply::location_forward`: a servant answers a request with a
+  `LOCATION_FORWARD` reply.
+- docs/omniorb-compat.md: how to build OpenRTM-aist-Python with
+  `rustorb-idl` as its IDL compiler.
+
+### Changed
+
+- The OpenRTM-aist-Python interop test uses its current master (e1836de).
+
 ## [0.8.2] - 2026-12-05
 
 Takes out the server queue of 0.8.1 for requests that stream in (#259),
