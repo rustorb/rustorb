@@ -17,6 +17,10 @@ break the API).
   `rustorb::classic::ForwardingServant` (#269).
 - C ABI: `rorb_server_reply_location_forward`, a servant's
   LOCATION_FORWARD reply.
+- Classic C++: a test through generated code (ctest `classic_generated`)
+  and `rustorbcxx` in the interop matrix (basic suite, against omniORB
+  C++, omniORBpy, JacORB and the other rustorb implementations), with
+  rustorb-idl 0.8.0 (`-bcxx`).
 - Classic C++: `PortableServer::Servant_var<T>`, and a const `T_var`
   converts to `const T_ptr&` (both needed to build OpenRTM-aist, #270).
 - The classic C++ mapping runtime (`cpp/classic`, `#include

@@ -224,6 +224,21 @@ add_executable(test_classic_runtime classic/tests/test_runtime.cc)
 target_link_libraries(test_classic_runtime PRIVATE rustorb)
 target_compile_options(test_classic_runtime PRIVATE ${RUSTORB_WARNINGS})
 add_test(NAME classic_runtime COMMAND test_classic_runtime)
+# ...and through code from rustorb-idl -bcxx (<name>RC.h / <name>RC.cc).
+set(classic_idl "${CMAKE_CURRENT_SOURCE_DIR}/classic/tests/idl/ClassicEcho.idl")
+add_custom_command(
+  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/idl/ClassicEchoRC.h" "${CMAKE_CURRENT_BINARY_DIR}/idl/ClassicEchoRC.cc"
+  COMMAND "${CMAKE_COMMAND}" -E env "PYTHONPATH=${RUSTORB_IDL_PYTHONPATH}"
+          "${Python3_EXECUTABLE}" -m rustorb_idl -bcxx -C "${CMAKE_CURRENT_BINARY_DIR}/idl" "${classic_idl}"
+  DEPENDS "${classic_idl}" ${RUSTORB_IDL_GENERATOR}
+  COMMENT "rustorb-idl -bcxx ClassicEcho.idl"
+  VERBATIM)
+add_executable(test_classic_generated classic/tests/test_generated.cc
+  "${CMAKE_CURRENT_BINARY_DIR}/idl/ClassicEchoRC.cc")
+target_include_directories(test_classic_generated PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/idl")
+target_link_libraries(test_classic_generated PRIVATE rustorb)
+target_compile_options(test_classic_generated PRIVATE ${RUSTORB_WARNINGS})
+add_test(NAME classic_generated COMMAND test_classic_generated)
 # Client call timeouts, against a server that never answers (POSIX sockets).
 if(UNIX)
   add_executable(test_timeout tests/test_timeout.cc)
@@ -261,6 +276,7 @@ target_link_libraries(test_leak PRIVATE rustorb)
 target_compile_options(test_leak PRIVATE ${RUSTORB_WARNINGS})
 add_test(NAME leak COMMAND test_leak)
 set_tests_properties(mapping ami poa interop any value dynany orb_ops pi dii leak classic_runtime
+                     classic_generated
                      PROPERTIES TIMEOUT 120)
 if(RUSTORB_SANITIZE MATCHES "address")
   # The servant of this one receives and returns valuetype graphs with

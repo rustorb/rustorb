@@ -78,6 +78,7 @@ jobs:
           IMAGE=rustorb-interop-omniorb:latest interop/impls/rustorbjava-portable/build.sh
           interop/impls/rustorbcs/build.sh
           interop/impls/rustorbc/build.sh
+          interop/impls/rustorbcxx/build.sh
           IMAGE=rustorb-interop-omniorb:latest interop/impls/rustorbrb/build.sh
           echo INTEROP_PREBUILT=1 >> "$GITHUB_ENV"
 
@@ -208,6 +209,19 @@ jobs:
           p=rustorbcs-dii
           pairs="$p:$p"
           for x in omniorbpy omniorb-cpp jacorb rustorb rustorbpy rustorbcpp rustorbcs rustorbpy-dii rustorbcpp-dii; do
+            pairs="$pairs $p:$x $x:$p"
+          done
+          interop/run-matrix.sh $pairs
+          interop/run-matrix.sh --giop 1.1 $pairs
+
+      # The C++ client and server on the classic mapping (cpp/classic,
+      # rustorb-idl -bcxx), the one OpenRTM-aist uses (docs/openrtm-cpp.md),
+      # on the basic suite.
+      - name: Run the matrix with the classic C++ client and server
+        run: |
+          p=rustorbcxx
+          pairs="$p:$p"
+          for x in omniorbpy omniorb-cpp jacorb rustorb rustorbpy rustorbcpp rustorbjava; do
             pairs="$pairs $p:$x $x:$p"
           done
           interop/run-matrix.sh $pairs
