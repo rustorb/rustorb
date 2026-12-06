@@ -316,6 +316,20 @@ final class Native {
         return names.toArray(new String[0]);
     }
 
+    /** rorb_orb_endpoints: the TCP endpoints the server side publishes. */
+    static java.net.InetSocketAddress[] orbEndpoints(long orb) {
+        List<java.net.InetSocketAddress> list = new ArrayList<>();
+        long ctx = CONTEXTS.add(list);
+        try {
+            Ffi.rorb_orb_endpoints.invokeExact(orb, ctx, Upcalls.PUSH_ENDPOINT);
+        } catch (Throwable t) {
+            throw Library.rethrow(t);
+        } finally {
+            CONTEXTS.remove(ctx);
+        }
+        return list.toArray(new java.net.InetSocketAddress[0]);
+    }
+
     static long orbRootPoa(long orb) {
         return word((s, out, exc) -> (int) Ffi.rorb_orb_root_poa.invokeExact(orb, out, exc));
     }
@@ -3445,6 +3459,8 @@ final class Native {
                 fd(JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG));
         static final long SENDC_DONE = stub("sendcDone", fd(null, JAVA_LONG, JAVA_INT, JAVA_LONG));
         static final long PUSH_NAME = stub("pushName", fd(null, JAVA_LONG, JAVA_LONG, JAVA_LONG));
+        static final long PUSH_ENDPOINT = stub("pushEndpoint",
+                fd(null, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_SHORT));
         static final long PUSH_POLICY = stub("pushPolicy", fd(null, JAVA_LONG, JAVA_INT, JAVA_LONG));
         static final long RELEASE_LOCAL = stub("releaseLocal", fd(null, JAVA_LONG));
         static final long COPY_LOCAL = stub("copyLocal", fd(null, JAVA_LONG, JAVA_LONG));
@@ -3551,6 +3567,17 @@ final class Native {
         }
 
         // lists
+
+        @SuppressWarnings("unchecked")
+        private static void pushEndpoint(long ctx, long host, long len, short port) {
+            try {
+                ((List<java.net.InetSocketAddress>) CONTEXTS.get(ctx)).add(
+                        java.net.InetSocketAddress.createUnresolved(Library.utf8(host, len),
+                                Short.toUnsignedInt(port)));
+            } catch (Throwable t) {
+                // dropped
+            }
+        }
 
         @SuppressWarnings("unchecked")
         private static void pushName(long ctx, long name, long len) {

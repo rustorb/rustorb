@@ -379,6 +379,8 @@ final class Ffi {
             FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG));
     static final MethodHandle rorb_orb_destroy = fn("rorb_orb_destroy",
             FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_LONG));
+    static final MethodHandle rorb_orb_endpoints = fn("rorb_orb_endpoints",
+            FunctionDescriptor.ofVoid(JAVA_LONG, JAVA_LONG, JAVA_LONG));
     static final MethodHandle rorb_orb_get_policy_overrides = fn("rorb_orb_get_policy_overrides",
             FunctionDescriptor.ofVoid(JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG));
     static final MethodHandle rorb_orb_init = fn("rorb_orb_init",

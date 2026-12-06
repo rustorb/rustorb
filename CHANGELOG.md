@@ -15,6 +15,13 @@ break the API).
   `import OpenRTM_aist` failed on rustorb.
 - `ServerReply::location_forward`: a servant answers a request with a
   `LOCATION_FORWARD` reply.
+- Java: `org.rustorb.CdrOutputStream`, a CDR output stream that gives its
+  bytes (plain CDR from offset 0, little or big endian) and reads bytes
+  back (`CdrOutputStream.inputStream`), for programs that serialize IDL
+  data themselves such as OpenRTM-aist-Java's data ports (#276).
+- Java: `OrbImpl.endpoints()` and C ABI `rorb_orb_endpoints`: the TCP
+  endpoints the server side publishes, with the port the system chose for
+  port 0 (#277).
 - docs/omniorb-compat.md: how to build OpenRTM-aist-Python with
   `rustorb-idl` as its IDL compiler.
 

@@ -101,6 +101,20 @@ public final class OrbImpl extends org.omg.CORBA_2_3.ORB {
         return handle.get();
     }
 
+    /**
+     * The TCP endpoints the server side publishes in IORs, as unresolved
+     * host and port (the port the system chose when the endpoint was given
+     * with port 0). Empty until the RootPOA is used. A rustorb extension
+     * (rustorb#277).
+     */
+    public java.net.InetSocketAddress[] endpoints() {
+        try {
+            return Native.orbEndpoints(handle());
+        } finally {
+            Reference.reachabilityFence(this);
+        }
+    }
+
     @Override
     public String[] list_initial_services() {
         try {

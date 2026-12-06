@@ -181,6 +181,21 @@ pub unsafe extern "C" fn rorb_orb_list_initial_services(
     }
 }
 
+/// Calls `each(context, host, len, port)` for each TCP endpoint the server
+/// side publishes in IORs (the port the system chose for port 0); none
+/// until the RootPOA is used.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rorb_orb_endpoints(
+    orb: *mut Orb,
+    context: *mut c_void,
+    each: extern "C" fn(*mut c_void, *const c_char, usize, u16),
+) {
+    let orb = unsafe { &*orb };
+    for (host, port) in orb.endpoints() {
+        each(context, host.as_ptr() as *const c_char, host.len(), port);
+    }
+}
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rorb_orb_root_poa(
     orb: *mut Orb,

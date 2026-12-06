@@ -70,6 +70,16 @@ orb.run();
 - **スケルトン**：スケルトンの `_invoke` が `createReply()` の後に送出した `SystemException` は、従来は返事の書き込みの失敗として COMPLETED_YES にしていた。操作を呼ぶ前に返事を作るスケルトン（JacORB の生成コード）では操作の例外まで YES になるので、例外のスタックで `_invoke` のすぐ上がサーバントのクラスのメソッド（操作）なら、例外自身の完了状態を返すようにした
 - `org.omg.CORBA.portable.ServantObjectExt` を足した（JacORB の生成コードが参照する。rustorb は使わない）
 
+## CDR のバイト列と待ち受けのエンドポイント（OpenRTM-aist-Java 向け）
+
+OpenRTM-aist-Java のデータポートは、IDL のデータ型を自分で CDR のバイト列にして送り、受け手はバイト列から読む。IOR インターセプターは、ポート 0 で待ち受けたときに ORB が実際に選んだポートを要る。どちらも標準の Java マッピングに API が無いので、rustorb の拡張として足した（[#275](https://github.com/rustorb/rustorb/issues/275) の [#276](https://github.com/rustorb/rustorb/issues/276)・[#277](https://github.com/rustorb/rustorb/issues/277)）。
+
+- `org.rustorb.CdrOutputStream(orb, littleEndian)`：書いた内容を `toByteArray()` でバイト列にする出力ストリーム。バイト列はオフセット 0 から始まる素の CDR（カプセルではないのでバイト順のオクテットは無い。アラインメントは先頭から数える）で、バイト順はコンストラクターで決め、文字コードは UTF-8 と UTF-16。中身は `PortableOutputStream` と同じく書き込みの記録で、`toByteArray()` が C ABI の `rorb_cdr_encode` で書き出す。`create_input_stream()` はそのバイト列を同じバイト順で読む。継承してよい（OpenRTM-aist-Java は `EncapsOutputStreamExt` という名前で使う）
+- `CdrOutputStream.inputStream(orb, bytes, littleEndian)`：受け取ったバイト列を読む入力ストリーム（C ABI の `rorb_in_from_bytes`）
+- `OrbImpl.endpoints()`：サーバー側が IOR に載せる TCP のエンドポイント（`InetSocketAddress`、未解決のホスト名とポート）。ポート 0 を指定したときは OS が選んだポート。RootPOA を使うまでは空。C ABI は `rorb_orb_endpoints`、Python は `ORB.endpoints()`（前からあった）
+
+テストは `CdrStreamTest`（両方のバイト順のバイト列そのもの、Helper の値をバイト列経由で往復、受け手がバイト列を書き直してから読む OpenRTM の使い方）と `EndpointsTest`。
+
 ## 値の表現
 
 | IDL | Java |
