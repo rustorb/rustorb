@@ -50,6 +50,7 @@ add_library(rustorb INTERFACE)
 add_dependencies(rustorb rustorb_ffi_build)
 target_include_directories(rustorb INTERFACE
   "${CMAKE_CURRENT_SOURCE_DIR}/include"
+  "${CMAKE_CURRENT_SOURCE_DIR}/classic/include"
   "${RUSTORB_ROOT}/crates/rustorb-ffi/include")
 # What the static librustorb_ffi needs from the system (also written into
 # the installed package).
@@ -67,6 +68,9 @@ include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 get_filename_component(RUSTORB_FFI_LIBRARY_NAME "${RUSTORB_FFI_LIBRARY}" NAME)
 install(DIRECTORY include/rustorb DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
+# The classic C++ mapping (<rustorb/classic/CORBA.h>, rustorb-idl -bcxx;
+# docs/openrtm-cpp.md), next to it.
+install(DIRECTORY classic/include/rustorb DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
 install(FILES "${RUSTORB_ROOT}/crates/rustorb-ffi/include/rustorb/rustorb.h"
         DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/rustorb")
 install(FILES "${RUSTORB_FFI_LIBRARY}" DESTINATION "${CMAKE_INSTALL_LIBDIR}")
@@ -215,6 +219,11 @@ target_include_directories(test_dynany PRIVATE
 target_link_libraries(test_dynany PRIVATE rustorb)
 target_compile_options(test_dynany PRIVATE ${RUSTORB_WARNINGS})
 add_test(NAME dynany COMMAND test_dynany)
+# The classic C++ mapping runtime on its own (classic/, docs/openrtm-cpp.md).
+add_executable(test_classic_runtime classic/tests/test_runtime.cc)
+target_link_libraries(test_classic_runtime PRIVATE rustorb)
+target_compile_options(test_classic_runtime PRIVATE ${RUSTORB_WARNINGS})
+add_test(NAME classic_runtime COMMAND test_classic_runtime)
 # Client call timeouts, against a server that never answers (POSIX sockets).
 if(UNIX)
   add_executable(test_timeout tests/test_timeout.cc)
@@ -251,7 +260,8 @@ target_include_directories(test_leak PRIVATE
 target_link_libraries(test_leak PRIVATE rustorb)
 target_compile_options(test_leak PRIVATE ${RUSTORB_WARNINGS})
 add_test(NAME leak COMMAND test_leak)
-set_tests_properties(mapping ami poa interop any value dynany orb_ops pi dii leak PROPERTIES TIMEOUT 120)
+set_tests_properties(mapping ami poa interop any value dynany orb_ops pi dii leak classic_runtime
+                     PROPERTIES TIMEOUT 120)
 if(RUSTORB_SANITIZE MATCHES "address")
   # The servant of this one receives and returns valuetype graphs with
   # cycles, which the shared_ptr based mapping does not free (the

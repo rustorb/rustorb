@@ -9,6 +9,13 @@ break the API).
 
 ### Added
 
+- The classic C++ mapping runtime (`cpp/classic`, `#include
+  <rustorb/classic/CORBA.h>`): the OMG IDL to C++ mapping 1.3 that
+  OpenRTM-aist uses (`_var` / `_ptr` types, `CORBA::String_var`,
+  sequences, `CORBA::Any`, `PortableServer::ServantBase`), on
+  librustorb_ffi, for the code of `rustorb-idl -bcxx`; and
+  `rustorb::classic::CdrMemoryStream` for data ports. See
+  docs/openrtm-cpp.md.
 - rustorb-omniorb-compat: `omniORB.LOCATION_FORWARD` (a servant forwards
   a request) and `_omni_op_d` on skeleton classes, which
   OpenRTM-aist-Python uses since 2026-11-17: without `_omni_op_d`,

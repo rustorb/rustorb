@@ -66,7 +66,7 @@ OpenRTM-aist のデータポートは、IDL のデータ型を CDR のバイト�
 
 | 場所 | 内容 |
 | --- | --- |
-| `cpp/classic/include/rustorb/classic/` | 従来型のランタイム（ヘッダ）。`CORBA.h`（基本型、`String_var`、`_var` / `_ptr` / `_out` のテンプレート、列、Any、TypeCode、例外、ORB、Object）、`PortableServer.h`（POA、POAManager、ServantBase、RefCountServantBase）、`cdr.h`（CDR ストリーム）、`CosNaming`・`BiDirPolicy` の生成済みスタブ |
+| `cpp/classic/include/rustorb/classic/` | 従来型のランタイム（ヘッダ）。`CORBA.h`（基本型、`String_var`、`_var` / `_ptr` / `_out` のテンプレート、列、例外、Object）、`PortableServer.h`（POA、POAManager、ServantBase、RefCountServantBase）、`detail/`（Any と TypeCode、ORB と BiDirPolicy、CDR の読み書きと `CdrMemoryStream`、生成コードが使う呼び出しと振り分けの部品）。CosNaming のスタブは、rustorb-idl に付いてくる `CosNaming.idl`（`rustorb-idl --idl-dir`）から `-bcxx` で作る |
 | `crates/rustorb-ffi` | 足りない C ABI を足す（オブジェクトキーを指定した登録など） |
 | rustorb-idl | 従来型のバックエンド（rustorb/rustorb-idl、#267） |
 | `cpp/classic/tests` | マッピングの単体テストと、生成コード同士の呼び出し |
@@ -96,8 +96,17 @@ OpenRTM-aist のデータポートは、IDL のデータ型を CDR のバイト�
 
 `ext/`（SSL、HTTP、SNMP などのプラグイン）は最初は対象外にし、本体と例が動いてから広げる。
 
+## 状況（2026-12-06）
+
+- ランタイム（`cpp/classic`）とその単体テスト（`cpp/classic/tests/test_runtime.cc`、ctest の `classic_runtime`）がある。CMake の `rustorb` ターゲットとインストールに入る（`#include <rustorb/classic/CORBA.h>`）
+- rustorb-idl の `-bcxx`（`<名前>RC.h` / `<名前>RC.cc`）で、OpenRTM-aist の IDL（`src/lib/rtm/idl` の 13 本と `ext` の 9 本）が警告なしでコンパイルできる
+- 生成コードで InteropTest の基本スイート（79 件）が rustorb 同士で通る。omniORB・omniORBpy・JacORB との相互接続のマトリクスには、`-bcxx` を含む rustorb-idl のリリースの後に足す
+- まだないもの：valuetype、抽象インターフェース、fixed、可変長要素の配列を引数にすること、AMI、omniINSPOA（#269）
+
+## 決めたこと（2026-12-06）
+
+- 生成器のバックエンド名は `-bcxx`、生成ファイルの名前は `<名前>RC.h` / `<名前>RC.cc`
+
 ## 決めること
 
-- **生成器のバックエンド名**：`-bcxx`（omniidl と同じ名前で、OpenRTM-aist の CMake の見た目がそろう）か、`-bc++classic` のように区別のつく名前か。案は `-bcxx`
-- **生成ファイルの名前**：omniORB（`<名前>.hh` / `<名前>SK.cc`）や TAO（`<名前>C.h` / `<名前>S.h`）と同じ名前にすると、同じ場所にインストールしたときに混ざる。案は rustorb 独自の `<名前>RC.h` / `<名前>RC.cc`
 - **`ext/` をいつ対象にするか**：案は本体と例が動いた後
