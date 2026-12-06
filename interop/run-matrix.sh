@@ -20,7 +20,8 @@
 # through the DII and the DSI, basic suite), rustorbc-dii (the C client
 # and server through the DII and the DSI, basic and any suites) and
 # rustorbrb-dii (the Ruby client and server through the DII and the DSI,
-# basic and any suites) run only
+# basic and any suites) and rustorbcxx (the C++ client and server on the
+# classic mapping that OpenRTM-aist uses, basic suite) run only
 # when named in a pair.
 # --build    builds the omniORB image first
 # --capture  captures each client's traffic and splits it into GIOP messages
@@ -199,6 +200,16 @@ for pair in "${pairs[@]}"; do
   case " ${pair%%:*} ${pair##*:} " in
     *" rustorbcpp "*|*" rustorbcpp-dii "*)
       impls/rustorbcpp/build.sh
+      break
+      ;;
+  esac
+done
+
+# The rustorb classic C++ client and server, with stubs from rustorb-idl -bcxx.
+for pair in "${pairs[@]}"; do
+  case " ${pair%%:*} ${pair##*:} " in
+    *" rustorbcxx "*)
+      impls/rustorbcxx/build.sh
       break
       ;;
   esac
