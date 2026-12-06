@@ -166,12 +166,31 @@ template <typename A, typename S> A& as_array(S* s) {
 // Reads the arguments: a stream error is MARSHAL, completed NO.
 inline void check_args(rorb_in* in) { check_in(in); }
 
+// Thrown by a servant's operation, answers the request with a
+// LOCATION_FORWARD reply to target: the client sends it again there (what
+// omniORB's omniORB::LOCATION_FORWARD does; a servant manager throws
+// PortableServer::ForwardRequest instead).
+class LocationForward {
+ public:
+  explicit LocationForward(CORBA::Object_ptr target) : target_(CORBA::Object::_duplicate(target)) {}
+  CORBA::Object_ptr target() const { return target_.in(); }
+
+ private:
+  CORBA::Object_var target_;
+};
+
 // Runs the dispatch of a skeleton, turning what the servant throws into
-// the reply: system exceptions as they are, undeclared user exceptions
-// and other C++ exceptions as UNKNOWN.
+// the reply: system exceptions as they are, LocationForward as a forward,
+// undeclared user exceptions and other C++ exceptions as UNKNOWN.
 template <typename F> rorb_status upcall(rorb_server_reply* reply, const F& body) noexcept {
   try {
     return body();
+  } catch (const LocationForward& f) {
+    if (!f.target() || !f.target()->_rorb_handle()) {
+      return reply_system_exception(reply, CORBA::BAD_PARAM(0, CORBA::COMPLETED_NO));
+    }
+    rorb_server_reply_location_forward(reply, f.target()->_rorb_handle());
+    return RORB_OK;
   } catch (const CORBA::SystemException& e) {
     return reply_system_exception(reply, e);
   } catch (const CORBA::UserException&) {
@@ -183,6 +202,27 @@ template <typename F> rorb_status upcall(rorb_server_reply* reply, const F& body
   }
   return reply_system_exception(reply, CORBA::UNKNOWN(0, CORBA::COMPLETED_MAYBE));
 }
+
+// A servant that answers every request with a LOCATION_FORWARD reply to
+// target, whatever its operation: for an object that only redirects, such
+// as OpenRTM-aist's manager in the INS POA with Bi-Directional GIOP.
+// repository_id is what _is_a and the references report.
+class ForwardingServant : public virtual PortableServer::ServantBase {
+ public:
+  ForwardingServant(CORBA::Object_ptr target, const char* repository_id)
+      : target_(CORBA::Object::_duplicate(target)), id_(repository_id) {}
+  const char* _rorb_repository_id() const override { return id_.c_str(); }
+  CORBA::Boolean _rorb_is_a(const char* id) const override {
+    return id_ == id || std::strcmp(id, "IDL:omg.org/CORBA/Object:1.0") == 0;
+  }
+  rorb_status _rorb_dispatch(const char*, size_t, rorb_in*, rorb_server_reply* reply) override {
+    return upcall(reply, [&]() -> rorb_status { throw LocationForward(target_.in()); });
+  }
+
+ private:
+  CORBA::Object_var target_;
+  std::string id_;
+};
 
 }  // namespace classic
 }  // namespace rustorb

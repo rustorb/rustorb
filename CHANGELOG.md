@@ -9,6 +9,16 @@ break the API).
 
 ### Added
 
+- Classic C++: `resolve_initial_references("omniINSPOA")`, the POA
+  OpenRTM-aist activates its manager and RTCs in so that
+  `corbaloc::host:port/<id>` reaches them (over
+  `rorb_orb_register_object_key`); `rustorb::classic::LocationForward`
+  (thrown by a servant, answers with a LOCATION_FORWARD reply) and
+  `rustorb::classic::ForwardingServant` (#269).
+- C ABI: `rorb_server_reply_location_forward`, a servant's
+  LOCATION_FORWARD reply.
+- Classic C++: `PortableServer::Servant_var<T>`, and a const `T_var`
+  converts to `const T_ptr&` (both needed to build OpenRTM-aist, #270).
 - The classic C++ mapping runtime (`cpp/classic`, `#include
   <rustorb/classic/CORBA.h>`): the OMG IDL to C++ mapping 1.3 that
   OpenRTM-aist uses (`_var` / `_ptr` types, `CORBA::String_var`,

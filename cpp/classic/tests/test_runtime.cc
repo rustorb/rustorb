@@ -209,7 +209,87 @@ void test_calls(CORBA::ORB_ptr orb) {
   poa->destroy(true, true);
 }
 
+// resolve_initial_references("omniINSPOA"), as OpenRTM-aist uses it: an
+// object activated there with an id answers to corbaloc::host:port/<id>.
+void test_ins_poa(CORBA::ORB_ptr orb) {
+  CORBA::Object_var obj = orb->resolve_initial_references("omniINSPOA");
+  PortableServer::POA_var ins = PortableServer::POA::_narrow(obj);
+  CHECK(!CORBA::is_nil(ins));
+  CORBA::Object_var again = orb->resolve_initial_references("omniINSPOA");
+  CHECK(again.in() == obj.in());
+  PortableServer::POAManager_var mgr = ins->the_POAManager();
+  mgr->activate();
+  AdderImpl* servant = new AdderImpl;
+  PortableServer::ServantBase_var owner = servant;
+  PortableServer::ObjectId_var oid = PortableServer::string_to_ObjectId("manager");
+  ins->activate_object_with_id(oid.in(), servant);
+  CORBA::Object_var ref = ins->id_to_reference(oid.in());
+  Adder_var direct = Adder::_narrow(ref);
+  CHECK(direct->add(1, 1) == 2);
+
+  struct Endpoint {
+    std::string host;
+    uint16_t port = 0;
+  } ep;
+  rorb_orb_endpoints(orb->_rorb_orb(), &ep, [](void* c, const char* host, size_t len, uint16_t port) {
+    auto* e = static_cast<Endpoint*>(c);
+    if (e->port == 0) {
+      e->host.assign(host, len);
+      e->port = port;
+    }
+  });
+  CHECK(ep.port != 0);
+  std::string url = "corbaloc::" + ep.host + ":" + std::to_string(ep.port) + "/manager";
+  CORBA::Object_var by_url = orb->string_to_object(url.c_str());
+  Adder_var adder = Adder::_narrow(by_url);
+  CHECK(!CORBA::is_nil(adder));
+  CHECK(adder->add(20, 22) == 42);
+
+  // The INS object forwards to another one (OpenRTM-aist's manager with
+  // Bi-Directional GIOP): calls through the corbaloc reach the target.
+  CORBA::Object_var root_obj = orb->resolve_initial_references("RootPOA");
+  PortableServer::POA_var root = PortableServer::POA::_narrow(root_obj);
+  AdderImpl* target_servant = new AdderImpl;
+  PortableServer::ServantBase_var target_owner = target_servant;
+  PortableServer::ObjectId_var target_id = root->activate_object(target_servant);
+  CORBA::Object_var target = root->id_to_reference(target_id.in());
+  ins->deactivate_object(oid.in());
+  auto* fwd = new rustorb::classic::ForwardingServant(target, kRepoId);
+  PortableServer::ServantBase_var fwd_owner = fwd;
+  ins->activate_object_with_id(oid.in(), fwd);
+  CORBA::Object_var forwarded = orb->string_to_object(url.c_str());
+  Adder_var via = Adder::_narrow(forwarded);
+  CHECK(!CORBA::is_nil(via));
+  CHECK(via->add(5, 6) == 11);
+  root->deactivate_object(target_id.in());
+
+  ins->deactivate_object(oid.in());
+  try {
+    CORBA::Object_var gone = orb->string_to_object(url.c_str());
+    gone->_non_existent() ? throw CORBA::OBJECT_NOT_EXIST() : (void)0;
+    CHECK(false);
+  } catch (const CORBA::OBJECT_NOT_EXIST&) {
+  }
+}
+
 }  // namespace
+
+// Servant_var owns a servant reference and converts to T*; a const T_var
+// binds to a "const T_ptr&" parameter (OpenRTM-aist's functors take one).
+static bool is_nil_ref(const CORBA::Object_ptr& o) { return CORBA::is_nil(o); }
+
+void test_servant_var(CORBA::ORB_ptr orb) {
+  CORBA::Object_var obj = orb->resolve_initial_references("RootPOA");
+  PortableServer::POA_var poa = PortableServer::POA::_narrow(obj);
+  PortableServer::Servant_var<AdderImpl> servant = new AdderImpl;
+  PortableServer::Servant_var<AdderImpl> copy = servant;
+  CHECK(copy.in() == servant.in());
+  PortableServer::ObjectId_var oid = poa->activate_object(servant);
+  CORBA::Object_var ref = poa->id_to_reference(oid.in());
+  const CORBA::Object_var& cref = ref;
+  CHECK(!is_nil_ref(cref));
+  poa->deactivate_object(oid.in());
+}
 
 int main(int argc, char** argv) {
   CORBA::ORB_var orb = CORBA::ORB_init(argc, argv);
@@ -218,6 +298,8 @@ int main(int argc, char** argv) {
   test_anys();
   test_cdr_stream();
   test_calls(orb);
+  test_ins_poa(orb);
+  test_servant_var(orb);
   orb->destroy();
   std::cout << "classic runtime OK" << std::endl;
   return 0;

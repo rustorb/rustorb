@@ -889,6 +889,10 @@ rorb_out* rorb_server_reply_user_exception(rorb_server_reply* reply, const char*
                                            size_t len);
 void rorb_server_reply_system_exception(rorb_server_reply* reply, const char* id, size_t len,
                                         uint32_t minor, uint32_t completed);
+/* Answers the request with a LOCATION_FORWARD reply to obj (not taken):
+   the client sends the request again to obj. What was written to the reply
+   is dropped; dispatch then returns RORB_OK. NULL obj does nothing. */
+void rorb_server_reply_location_forward(rorb_server_reply* reply, const rorb_object* obj);
 
 /* --- the DII and the DSI ------------------------------------------------------
  *

@@ -101,7 +101,9 @@ OpenRTM-aist のデータポートは、IDL のデータ型を CDR のバイト�
 - ランタイム（`cpp/classic`）とその単体テスト（`cpp/classic/tests/test_runtime.cc`、ctest の `classic_runtime`）がある。CMake の `rustorb` ターゲットとインストールに入る（`#include <rustorb/classic/CORBA.h>`）
 - rustorb-idl の `-bcxx`（`<名前>RC.h` / `<名前>RC.cc`）で、OpenRTM-aist の IDL（`src/lib/rtm/idl` の 13 本と `ext` の 9 本）が警告なしでコンパイルできる
 - 生成コードで InteropTest の基本スイート（79 件）が rustorb 同士で通る。omniORB・omniORBpy・JacORB との相互接続のマトリクスには、`-bcxx` を含む rustorb-idl のリリースの後に足す
-- まだないもの：valuetype、抽象インターフェース、fixed、可変長要素の配列を引数にすること、AMI、omniINSPOA（#269）
+- `resolve_initial_references("omniINSPOA")`（#269）：RootPOA の子の POA（USER_ID、POAManager は別）。ここで id を付けて活性化したオブジェクトは、その id を単純なオブジェクトキーとして `corbaloc::host:port/<id>` で届く（`rorb_orb_register_object_key`）。`id_to_reference` などが返す参照もそのキーを持つ
+- Bi-Directional GIOP のときのマネージャの転送（OpenRTM-aist の `ManagerForwarder`）は、`rustorb::classic::ForwardingServant`（すべての要求に LOCATION_FORWARD で答える）で書ける。サーバントの操作から `rustorb::classic::LocationForward` を投げても同じ返事になる
+- まだないもの：valuetype、抽象インターフェース、fixed、可変長要素の配列を引数にすること、AMI
 
 ## 決めたこと（2026-12-06）
 
