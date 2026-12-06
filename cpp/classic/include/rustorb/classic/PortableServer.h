@@ -122,6 +122,54 @@ class ServantBase_var {
   ServantBase* p_;
 };
 
+// Servant_var<T> (mapping 1.3, 1.36.3): owns one reference of a reference
+// counted servant. Converts to T* like the other ORBs' Servant_var, so that it
+// can be passed to activate_object and the like.
+template <typename T> class Servant_var {
+ public:
+  Servant_var() : p_(nullptr) {}
+  Servant_var(T* p) : p_(p) {}
+  Servant_var(const Servant_var& o) : p_(o.p_) {
+    if (p_) p_->_add_ref();
+  }
+  ~Servant_var() {
+    if (p_) p_->_remove_ref();
+  }
+  Servant_var& operator=(T* p) {
+    if (p_ != p) {
+      if (p_) p_->_remove_ref();
+      p_ = p;
+    }
+    return *this;
+  }
+  Servant_var& operator=(const Servant_var& o) {
+    if (this != &o) {
+      if (o.p_) o.p_->_add_ref();
+      if (p_) p_->_remove_ref();
+      p_ = o.p_;
+    }
+    return *this;
+  }
+  T* operator->() const { return p_; }
+  T& operator*() const { return *p_; }
+  operator T*() const { return p_; }
+  T* in() const { return p_; }
+  T*& inout() { return p_; }
+  T*& out() {
+    if (p_) p_->_remove_ref();
+    p_ = nullptr;
+    return p_;
+  }
+  T* _retn() {
+    T* r = p_;
+    p_ = nullptr;
+    return r;
+  }
+
+ private:
+  T* p_;
+};
+
 // --- policies -------------------------------------------------------------------------
 
 enum ThreadPolicyValue { ORB_CTRL_MODEL, SINGLE_THREAD_MODEL, MAIN_THREAD_MODEL };

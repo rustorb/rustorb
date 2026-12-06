@@ -472,7 +472,9 @@ template <typename T> class ObjVar {
   }
   T* operator->() const { return p_; }
   operator T*&() { return p_; }
-  operator T*() const { return p_; }
+  // A reference, so that a const T_var also binds to a "const T_ptr&"
+  // parameter (OpenRTM-aist's sequence functors take one).
+  operator T* const&() const { return p_; }
   T* in() const { return p_; }
   T*& inout() { return p_; }
   T*& out() {

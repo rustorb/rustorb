@@ -274,6 +274,23 @@ void test_ins_poa(CORBA::ORB_ptr orb) {
 
 }  // namespace
 
+// Servant_var owns a servant reference and converts to T*; a const T_var
+// binds to a "const T_ptr&" parameter (OpenRTM-aist's functors take one).
+static bool is_nil_ref(const CORBA::Object_ptr& o) { return CORBA::is_nil(o); }
+
+void test_servant_var(CORBA::ORB_ptr orb) {
+  CORBA::Object_var obj = orb->resolve_initial_references("RootPOA");
+  PortableServer::POA_var poa = PortableServer::POA::_narrow(obj);
+  PortableServer::Servant_var<AdderImpl> servant = new AdderImpl;
+  PortableServer::Servant_var<AdderImpl> copy = servant;
+  CHECK(copy.in() == servant.in());
+  PortableServer::ObjectId_var oid = poa->activate_object(servant);
+  CORBA::Object_var ref = poa->id_to_reference(oid.in());
+  const CORBA::Object_var& cref = ref;
+  CHECK(!is_nil_ref(cref));
+  poa->deactivate_object(oid.in());
+}
+
 int main(int argc, char** argv) {
   CORBA::ORB_var orb = CORBA::ORB_init(argc, argv);
   test_strings();
@@ -282,6 +299,7 @@ int main(int argc, char** argv) {
   test_cdr_stream();
   test_calls(orb);
   test_ins_poa(orb);
+  test_servant_var(orb);
   orb->destroy();
   std::cout << "classic runtime OK" << std::endl;
   return 0;
