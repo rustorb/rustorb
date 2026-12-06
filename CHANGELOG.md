@@ -31,6 +31,12 @@ break the API).
 
 ### Changed
 
+- `_is_equivalent` (all bindings) counts IIOP profiles with the same host,
+  port and object key as the same however they are encoded, and `_hash`
+  follows it: the JDK's ORB passes a rustorb reference on with its
+  profile written again in big-endian byte order, and OpenRTM-aist finds
+  its own port in a connector profile by `_is_equivalent` (connecting
+  OpenRTM-aist-Java components on the JDK's ORB and on rustorb failed).
 - Java: `_is_a` answers the reference's own type id and `CORBA::Object`
   without a call, so `Helper.narrow` of an object of this process works
   while its POA manager is still holding (OpenRTM-aist-Java does this).

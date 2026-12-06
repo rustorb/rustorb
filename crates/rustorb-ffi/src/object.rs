@@ -2,9 +2,7 @@
 //! invocations.
 
 use std::cell::Cell;
-use std::collections::hash_map::DefaultHasher;
 use std::ffi::{c_char, c_void};
-use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -108,13 +106,8 @@ pub unsafe extern "C" fn rorb_object_is_equivalent(a: *mut ObjectRef, b: *mut Ob
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rorb_object_hash(obj: *mut ObjectRef, maximum: u32) -> u32 {
-    let mut h = DefaultHasher::new();
-    for p in &unsafe { &*obj }.ior().profiles {
-        p.tag.hash(&mut h);
-        p.profile_data.hash(&mut h);
-    }
     let maximum = u64::from(maximum).max(1);
-    u32::try_from(h.finish() % maximum).unwrap_or(0)
+    u32::try_from(unsafe { &*obj }.equivalence_hash() % maximum).unwrap_or(0)
 }
 
 #[unsafe(no_mangle)]

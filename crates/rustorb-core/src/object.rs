@@ -176,10 +176,33 @@ impl ObjectRef {
     }
 
     /// `CORBA::Object::_is_equivalent`: whether both references have the
-    /// same profiles, so they certainly denote the same object. `false`
-    /// does not mean they are different objects.
+    /// same profiles, so they certainly denote the same object. IIOP
+    /// profiles count as the same when their host, port and object key
+    /// are, however they are encoded: another ORB that passes a reference
+    /// on may write its profiles again in its own byte order (the JDK's ORB
+    /// does). `false` does not mean they are different objects.
     pub fn is_equivalent(&self, other: &ObjectRef) -> bool {
-        Arc::ptr_eq(&self.ior, &other.ior) || self.ior.profiles == other.ior.profiles
+        Arc::ptr_eq(&self.ior, &other.ior)
+            || self.ior.profiles == other.ior.profiles
+            || (self.ior.profiles.len() == other.ior.profiles.len()
+                && self
+                    .ior
+                    .profiles
+                    .iter()
+                    .zip(&other.ior.profiles)
+                    .all(|(a, b)| profile_identity(a) == profile_identity(b)))
+    }
+
+    /// A hash of the reference that equivalent references
+    /// ([`is_equivalent`](ObjectRef::is_equivalent)) share: of the host,
+    /// port and object key of IIOP profiles and the bytes of the others.
+    pub fn equivalence_hash(&self) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        for p in &self.ior.profiles {
+            profile_identity(p).hash(&mut h);
+        }
+        h.finish()
     }
 
     /// Starts a request for `operation`.
@@ -2303,5 +2326,21 @@ fn addressing(body: &Body) -> Attempt {
             CompletionStatus::No,
         )
         .into())),
+    }
+}
+
+/// What a profile says about the object, apart from how it is encoded: the
+/// host, port and object key of an IIOP profile (one that cannot be read
+/// counts by its bytes), else the tag and bytes.
+#[derive(PartialEq, Eq, Hash)]
+enum ProfileIdentity<'a> {
+    Iiop(String, u16, Vec<u8>),
+    Other(u32, &'a [u8]),
+}
+
+fn profile_identity(p: &rustorb_giop::TaggedProfile) -> ProfileIdentity<'_> {
+    match rustorb_giop::IiopProfile::from_tagged_profile(p) {
+        Ok(iiop) => ProfileIdentity::Iiop(iiop.host, iiop.port, iiop.object_key),
+        Err(_) => ProfileIdentity::Other(p.tag, &p.profile_data),
     }
 }

@@ -1,8 +1,5 @@
 //! The ORB and object references.
 
-use std::collections::hash_map::DefaultHasher;
-use std::hash::{Hash, Hasher};
-
 use std::time::Duration;
 
 use pyo3::exceptions::{PyLookupError, PyValueError};
@@ -491,14 +488,9 @@ impl ObjRef {
 
     /// `_hash`: the same for equivalent references, below `maximum`.
     fn hash(&self, maximum: u32) -> u32 {
-        let mut h = DefaultHasher::new();
-        for p in &self.obj.ior().profiles {
-            p.tag.hash(&mut h);
-            p.profile_data.hash(&mut h);
-        }
         let maximum = u64::from(maximum).max(1);
         // The result is below `maximum`, so it fits.
-        u32::try_from(h.finish() % maximum).unwrap_or(0)
+        u32::try_from(self.obj.equivalence_hash() % maximum).unwrap_or(0)
     }
 
     /// The stringified IOR.
