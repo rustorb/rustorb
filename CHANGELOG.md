@@ -31,6 +31,9 @@ break the API).
 
 ### Changed
 
+- Java: `_is_a` answers the reference's own type id and `CORBA::Object`
+  without a call, so `Helper.narrow` of an object of this process works
+  while its POA manager is still holding (OpenRTM-aist-Java does this).
 - The OpenRTM-aist-Python interop test uses its current master (e1836de).
 
 ## [0.8.2] - 2026-12-05

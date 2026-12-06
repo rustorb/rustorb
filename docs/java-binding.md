@@ -79,6 +79,8 @@ OpenRTM-aist-Java のデータポートは、IDL のデータ型を自分で CDR
 - `OrbImpl.endpoints()`：サーバー側が IOR に載せる TCP のエンドポイント（`InetSocketAddress`、未解決のホスト名とポート）。ポート 0 を指定したときは OS が選んだポート。RootPOA を使うまでは空。C ABI は `rorb_orb_endpoints`、Python は `ORB.endpoints()`（前からあった）
 - `OrbImpl.register_object_key(key, obj)` / `unregister_object_key(key)`：POA のオブジェクトを単純なオブジェクトキー（`corbaloc::host:port/key`）でも呼べるようにする（コアの `Orb::register_object_key`、C ABI は `rorb_orb_register_object_key` / `rorb_orb_unregister_object_key`）。OpenRTM-aist のマスターマネージャーは `corbaloc:iiop:1.2@host:2810/manager` で呼ばれる
 
+- `_is_a` は、参照の型 ID（IOR の type_id）と `CORBA::Object` には呼び出しをせずに true を返す（他の ORB と同じ）。OpenRTM-aist-Java は RootPOA のマネージャーを活性化する前に自分のサーバントの参照を `Helper.narrow` するので、呼び出しにすると保留中の POA で失敗していた。ほかの ID は今までどおりオブジェクトに聞く
+
 テストは `CdrStreamTest`（両方のバイト順のバイト列そのもの、Helper の値をバイト列経由で往復、受け手がバイト列を書き直してから読む OpenRTM の使い方）と `EndpointsTest`（ポート 0、複数のエンドポイント、オブジェクトキーを corbaloc で呼ぶ）。
 
 ## 値の表現
