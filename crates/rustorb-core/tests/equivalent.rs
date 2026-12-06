@@ -30,5 +30,5 @@ fn byte_order_of_the_profile_does_not_matter() {
     let other = LITTLE.replace("fe35fd34dc7344f97d35", "fe35fd34dc7344f97d36");
     let d = orb.string_to_object(&other).unwrap().unwrap();
     assert!(!a.is_equivalent(&d));
-    orb.destroy();
+    orb.destroy().unwrap();
 }
