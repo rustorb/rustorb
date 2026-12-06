@@ -465,6 +465,24 @@ rorb_status rorb_orb_resolve_initial_references(rorb_orb* orb, const char* name,
 /* Calls each(context, name, len) for each initial service. */
 void rorb_orb_list_initial_services(rorb_orb* orb, void* context,
                                     void (*each)(void* context, const char* name, size_t len));
+/* Makes obj, an object of this ORB's POAs, answer to the simple object key
+   key (as in corbaloc::host:port/key) and gives in *out a reference with
+   that key. BAD_PARAM if key is empty or obj is NULL or not an object of
+   this ORB's POAs. obj stays the caller's (the ORB keeps only its object
+   key, so obj may be released at once); *out is a new reference, released
+   with rorb_object_release. Registering a key again replaces its target. */
+rorb_status rorb_orb_register_object_key(rorb_orb* orb, const char* key, size_t len,
+                                         rorb_object* obj, rorb_object** out,
+                                         rorb_exception* exc);
+/* Removes a key registered with rorb_orb_register_object_key: requests with
+   it then raise OBJECT_NOT_EXIST. */
+rorb_status rorb_orb_unregister_object_key(rorb_orb* orb, const char* key, size_t len,
+                                           rorb_exception* exc);
+/* Calls each(context, host, len, port) for each TCP endpoint the server side
+   publishes in IORs, with the port the system chose for port 0; none until
+   the RootPOA is used. */
+void rorb_orb_endpoints(rorb_orb* orb, void* context,
+                        void (*each)(void* context, const char* host, size_t len, uint16_t port));
 rorb_status rorb_orb_root_poa(rorb_orb* orb, rorb_poa** poa, rorb_exception* exc);
 /* Blocks until the ORB is shut down, running MAIN_THREAD_MODEL requests. */
 void rorb_orb_run(rorb_orb* orb);

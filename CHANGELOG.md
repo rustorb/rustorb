@@ -22,11 +22,31 @@ break the API).
   `import OpenRTM_aist` failed on rustorb.
 - `ServerReply::location_forward`: a servant answers a request with a
   `LOCATION_FORWARD` reply.
+- Java: `org.rustorb.CdrOutputStream`, a CDR output stream that gives its
+  bytes (plain CDR from offset 0, little or big endian) and reads bytes
+  back (`CdrOutputStream.inputStream`), for programs that serialize IDL
+  data themselves such as OpenRTM-aist-Java's data ports (#276).
+- Java: `OrbImpl.endpoints()` and C ABI `rorb_orb_endpoints`: the TCP
+  endpoints the server side publishes, with the port the system chose for
+  port 0 (#277).
+- Java: `OrbImpl.register_object_key` / `unregister_object_key` and C ABI
+  `rorb_orb_register_object_key` / `rorb_orb_unregister_object_key`: an
+  object answers to a simple object key (`corbaloc::host:port/key`), as
+  `Orb::register_object_key` in the core (#277; OpenRTM-aist's `manager`).
 - docs/omniorb-compat.md: how to build OpenRTM-aist-Python with
   `rustorb-idl` as its IDL compiler.
 
 ### Changed
 
+- `_is_equivalent` (all bindings) counts IIOP profiles with the same host,
+  port and object key as the same however they are encoded, and `_hash`
+  follows it: the JDK's ORB passes a rustorb reference on with its
+  profile written again in big-endian byte order, and OpenRTM-aist finds
+  its own port in a connector profile by `_is_equivalent` (connecting
+  OpenRTM-aist-Java components on the JDK's ORB and on rustorb failed).
+- Java: `_is_a` answers the reference's own type id and `CORBA::Object`
+  without a call, so `Helper.narrow` of an object of this process works
+  while its POA manager is still holding (OpenRTM-aist-Java does this).
 - The OpenRTM-aist-Python interop test uses its current master (e1836de).
 
 ## [0.8.2] - 2026-12-05

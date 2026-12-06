@@ -45,8 +45,23 @@ final class ObjectDelegateImpl extends Delegate {
         throw new BAD_PARAM("not an object reference of rustorb", 0, CompletionStatus.COMPLETED_NO);
     }
 
+    /** The repository id of CORBA::Object, which every object is. */
+    private static final String OBJECT_ID = "IDL:omg.org/CORBA/Object:1.0";
+
+    /**
+     * {@code _is_a}. The type id of the reference and {@code CORBA::Object}
+     * are answered here without a call, as other ORBs do: so {@code
+     * Helper.narrow} of an object of this process works before its POA
+     * manager is activated (OpenRTM-aist-Java narrows its servants'
+     * references while the RootPOA manager is still holding). Other ids
+     * ask the object.
+     */
     @Override
     public boolean is_a(org.omg.CORBA.Object self, String repository_id) {
+        if (repository_id != null
+                && (repository_id.equals(OBJECT_ID) || repository_id.equals(typeId()))) {
+            return true;
+        }
         try {
             return Native.objectIsA(handle(), repository_id);
         } finally {

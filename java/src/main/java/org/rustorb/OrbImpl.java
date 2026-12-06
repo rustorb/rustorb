@@ -101,6 +101,49 @@ public final class OrbImpl extends org.omg.CORBA_2_3.ORB {
         return handle.get();
     }
 
+    /**
+     * Makes obj, an object of this ORB's POAs, answer to the simple object
+     * key key, as in {@code corbaloc::host:port/key}, and returns a
+     * reference with that key. Requests with the key go to obj as if they
+     * had its own key. {@code BAD_PARAM} if key is empty or obj is not an
+     * object of this ORB's POAs. A rustorb extension (rustorb#277), like
+     * omniORB's {@code omniINSPOA} or an INS object key.
+     */
+    public org.omg.CORBA.Object register_object_key(String key, org.omg.CORBA.Object obj) {
+        ObjectDelegateImpl d = obj == null ? null : ObjectDelegateImpl.of(obj);
+        try {
+            return ObjectStub.of(Native.orbRegisterObjectKey(handle(), key,
+                    d == null ? 0 : d.handle()), this);
+        } finally {
+            Reference.reachabilityFence(this);
+            Reference.reachabilityFence(d);
+        }
+    }
+
+    /** Removes a key of {@link #register_object_key}: requests with it then
+     * raise {@code OBJECT_NOT_EXIST}. */
+    public void unregister_object_key(String key) {
+        try {
+            Native.orbUnregisterObjectKey(handle(), key);
+        } finally {
+            Reference.reachabilityFence(this);
+        }
+    }
+
+    /**
+     * The TCP endpoints the server side publishes in IORs, as unresolved
+     * host and port (the port the system chose when the endpoint was given
+     * with port 0). Empty until the RootPOA is used. A rustorb extension
+     * (rustorb#277).
+     */
+    public java.net.InetSocketAddress[] endpoints() {
+        try {
+            return Native.orbEndpoints(handle());
+        } finally {
+            Reference.reachabilityFence(this);
+        }
+    }
+
     @Override
     public String[] list_initial_services() {
         try {

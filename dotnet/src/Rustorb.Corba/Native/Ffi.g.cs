@@ -584,6 +584,9 @@ internal static unsafe partial class Ffi
     internal static partial int rorb_orb_destroy(nint orb, RorbException* exc);
 
     [LibraryImport(Lib)]
+    internal static partial void rorb_orb_endpoints(nint orb, nint context, nint each);
+
+    [LibraryImport(Lib)]
     internal static partial void rorb_orb_get_policy_overrides(nint orb, uint* types, nuint count, nint context, nint each);
 
     [LibraryImport(Lib)]
@@ -609,6 +612,9 @@ internal static unsafe partial class Ffi
 
     [LibraryImport(Lib)]
     internal static partial int rorb_orb_register_local_initial_reference(nint orb, byte* name, nuint len, nint @object, nint release, RorbException* exc);
+
+    [LibraryImport(Lib)]
+    internal static partial int rorb_orb_register_object_key(nint orb, byte* key, nuint len, nint obj, nint* @out, RorbException* exc);
 
     [LibraryImport(Lib)]
     internal static partial void rorb_orb_release(nint orb);
@@ -639,6 +645,9 @@ internal static unsafe partial class Ffi
 
     [LibraryImport(Lib)]
     internal static partial int rorb_orb_string_to_object(nint orb, byte* s, nuint len, nint* obj, RorbException* exc);
+
+    [LibraryImport(Lib)]
+    internal static partial int rorb_orb_unregister_object_key(nint orb, byte* key, nuint len, RorbException* exc);
 
     [LibraryImport(Lib)]
     internal static partial int rorb_orb_work_pending(nint orb, int* pending, RorbException* exc);
