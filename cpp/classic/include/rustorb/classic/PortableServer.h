@@ -339,8 +339,15 @@ class POA : public virtual CORBA::Object {
     Handle s(servant);
     rustorb::classic::check(
         rorb_poa_activate_object_with_id(p_, id.get_buffer(), id.length(), s.h, &exc), exc);
+    if (ins_orb_) rorb_object_release(ins_key(id));
   }
   void deactivate_object(const ObjectId& id) {
+    if (ins_orb_) {
+      // A key that is not registered is not an error here.
+      rustorb::classic::Exc ignored;
+      rorb_orb_unregister_object_key(ins_orb_, reinterpret_cast<const char*>(id.get_buffer()),
+                                     id.length(), &ignored);
+    }
     rustorb::classic::Exc exc;
     rustorb::classic::check(rorb_poa_deactivate_object(p_, id.get_buffer(), id.length(), &exc),
                             exc);
@@ -357,6 +364,11 @@ class POA : public virtual CORBA::Object {
     rustorb::classic::Exc exc;
     Handle s(servant);
     rustorb::classic::check(rorb_poa_servant_to_reference(p_, s.h, &o, &exc), exc);
+    if (ins_orb_) {
+      CORBA::Object_var plain = CORBA::Object::_rorb_from_handle(o);
+      ObjectId_var id = reference_to_id(plain);
+      return CORBA::Object::_rorb_from_handle(ins_key(id.in()));
+    }
     return CORBA::Object::_rorb_from_handle(o);
   }
   Servant reference_to_servant(CORBA::Object_ptr obj) {
@@ -383,6 +395,10 @@ class POA : public virtual CORBA::Object {
     rustorb::classic::Exc exc;
     rustorb::classic::check(rorb_poa_id_to_reference(p_, id.get_buffer(), id.length(), &o, &exc),
                             exc);
+    if (ins_orb_) {
+      rorb_object_release(o);
+      return CORBA::Object::_rorb_from_handle(ins_key(id));
+    }
     return CORBA::Object::_rorb_from_handle(o);
   }
   CORBA::Object_ptr create_reference(const char* intf) {
@@ -402,6 +418,12 @@ class POA : public virtual CORBA::Object {
 
   rorb_poa* _rorb_poa() const { return p_; }
 
+  // The POA of the initial reference "omniINSPOA" (OpenRTM-aist's name for
+  // it): the object of each id it activates also answers to the id as a
+  // simple object key, as in corbaloc::host:port/<id>, and its references
+  // carry that key. orb is the ORB of the process (not taken).
+  void _rorb_set_ins(rorb_orb* orb) { ins_orb_ = orb; }
+
  private:
   struct Handle {
     explicit Handle(Servant s) : h(s ? s->_rorb_servant() : nullptr) {
@@ -410,6 +432,20 @@ class POA : public virtual CORBA::Object {
     ~Handle() { rorb_servant_release(h); }
     rorb_servant* h;
   };
+  // Registers the object of id under the key id; a new handle with that key.
+  rorb_object* ins_key(const ObjectId& id) {
+    rorb_object* o = nullptr;
+    rustorb::classic::Exc exc;
+    rustorb::classic::check(
+        rorb_poa_id_to_reference(p_, id.get_buffer(), id.length(), &o, &exc), exc);
+    std::unique_ptr<rorb_object, void (*)(rorb_object*)> plain(o, rorb_object_release);
+    rorb_object* keyed = nullptr;
+    rustorb::classic::check(
+        rorb_orb_register_object_key(ins_orb_, reinterpret_cast<const char*>(id.get_buffer()),
+                                     id.length(), plain.get(), &keyed, &exc),
+        exc);
+    return keyed;
+  }
   static rorb_object* handle_of(CORBA::Object_ptr obj) {
     if (!obj || !obj->_rorb_handle()) throw CORBA::BAD_PARAM(0, CORBA::COMPLETED_NO);
     return obj->_rorb_handle();
@@ -423,6 +459,7 @@ class POA : public virtual CORBA::Object {
   }
 
   rorb_poa* p_;
+  rorb_orb* ins_orb_ = nullptr;
 };
 
 #undef RUSTORB_CLASSIC_LOCAL_EXCEPTION
@@ -536,6 +573,7 @@ inline Object_ptr ORB::resolve_initial_references(const char* name) {
     rustorb::classic::check(rorb_orb_root_poa(orb_, &p, &exc), exc);
     return new PortableServer::POA(p);
   }
+  if (std::strcmp(name, "omniINSPOA") == 0) return _rorb_ins_poa();
   struct Found {
     Object_ptr obj = nullptr;
   } found;
@@ -551,6 +589,37 @@ inline Object_ptr ORB::resolve_initial_references(const char* name) {
   if (st == RORB_LOCAL_EXCEPTION && exc.local == RORB_INVALID_NAME) throw InvalidName();
   rustorb::classic::check(st, exc);
   return Object::_rorb_from_handle(h);
+}
+
+// The INS POA (resolve_initial_references("omniINSPOA")): a child of the
+// RootPOA with USER_ID and its own POAManager, made the first time.
+inline Object_ptr ORB::_rorb_ins_poa() {
+  static std::mutex mutex;
+  std::lock_guard<std::mutex> lock(mutex);
+  struct Found {
+    Object_ptr obj = nullptr;
+  } found;
+  const char* key = "rustorb.classic.INSPOA";
+  if (rorb_orb_resolve_local_initial_reference(
+          orb_, key, std::strlen(key), &found, [](void* c, void* o) {
+            static_cast<Found*>(c)->obj = Object::_duplicate(static_cast<Object_ptr>(o));
+          })) {
+    return found.obj;
+  }
+  Object_var root_obj = resolve_initial_references("RootPOA");
+  PortableServer::POA_var root = PortableServer::POA::_narrow(root_obj);
+  PolicyList policies;
+  policies.length(1);
+  policies[0] = root->create_id_assignment_policy(PortableServer::USER_ID);
+  PortableServer::POA_ptr ins = root->create_POA("omniINSPOA", nullptr, policies);
+  ins->_rorb_set_ins(orb_);
+  rustorb::classic::Exc exc;
+  rustorb::classic::check(
+      rorb_orb_register_local_initial_reference(
+          orb_, key, std::strlen(key), Object::_duplicate(ins),
+          [](void* o) { CORBA::release(static_cast<Object_ptr>(o)); }, &exc),
+      exc);
+  return ins;
 }
 
 }  // namespace CORBA

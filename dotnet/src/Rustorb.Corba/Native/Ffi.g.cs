@@ -943,6 +943,9 @@ internal static unsafe partial class Ffi
     internal static partial void rorb_servant_release(nint servant);
 
     [LibraryImport(Lib)]
+    internal static partial void rorb_server_reply_location_forward(nint reply, nint obj);
+
+    [LibraryImport(Lib)]
     [SuppressGCTransition]
     internal static partial nint rorb_server_reply_output(nint reply);
 

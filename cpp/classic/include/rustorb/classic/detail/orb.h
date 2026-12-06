@@ -125,6 +125,8 @@ class ORB : public virtual Object {
   // runtime (PortableServer.h); the rest come from the core.
   Object_ptr resolve_initial_references(const char* name);
 
+  // resolve_initial_references("omniINSPOA") (PortableServer.h).
+  Object_ptr _rorb_ins_poa();
   void run() { rorb_orb_run(orb_); }
   Boolean work_pending() {
     int32_t r = 0;

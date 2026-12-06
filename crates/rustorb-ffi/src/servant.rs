@@ -269,3 +269,18 @@ pub unsafe extern "C" fn rorb_server_reply_system_exception(
         completed: completion_status(completed),
     });
 }
+
+/// Answers the request with a LOCATION_FORWARD reply to `obj` (not taken)
+/// instead of the result; what was written to the reply is dropped.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rorb_server_reply_location_forward(
+    reply: *mut ReplyFfi,
+    obj: *const ObjectRef,
+) {
+    if obj.is_null() {
+        return;
+    }
+    let r = unsafe { &mut *reply };
+    let to = unsafe { &*obj }.clone();
+    unsafe { &mut *r.server_reply() }.location_forward(to);
+}
