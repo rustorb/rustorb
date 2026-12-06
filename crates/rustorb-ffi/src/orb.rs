@@ -7,8 +7,8 @@ use std::time::Duration;
 use rustorb_core::{ObjectRef, Orb, Poa, ResolveError};
 
 use crate::{
-    Bytes, Exception, OK, Status, guard, into_handle, local, release_handle, set_local, set_system,
-    str_arg,
+    Bytes, Exception, OK, Status, bad_param, guard, into_handle, local, release_handle, set_local,
+    set_system, str_arg,
 };
 
 /// The first ORB initialised and not destroyed: its RootPOA is the
@@ -179,6 +179,55 @@ pub unsafe extern "C" fn rorb_orb_list_initial_services(
     for name in orb.list_initial_services() {
         each(context, name.as_ptr() as *const c_char, name.len());
     }
+}
+
+/// `Orb::register_object_key`: makes `obj`, an object of this ORB's POAs,
+/// answer to the simple object key `key` (as in
+/// `corbaloc::host:port/key`); `*out` gets a reference with that key.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rorb_orb_register_object_key(
+    orb: *mut Orb,
+    key: *const c_char,
+    len: usize,
+    obj: *mut ObjectRef,
+    out: *mut *mut ObjectRef,
+    exc: *mut Exception,
+) -> Status {
+    guard(exc, || {
+        let orb = unsafe { &*orb };
+        let result = unsafe { str_arg(key, len) }.and_then(|key| match unsafe { obj.as_ref() } {
+            Some(obj) => orb.register_object_key(key, obj),
+            None => Err(bad_param()),
+        });
+        match result {
+            Ok(o) => {
+                unsafe { *out = object_handle(Some(o)) };
+                OK
+            }
+            Err(e) => unsafe { set_system(exc, &e) },
+        }
+    })
+}
+
+/// `Orb::unregister_object_key`: requests with `key` then raise
+/// `OBJECT_NOT_EXIST`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rorb_orb_unregister_object_key(
+    orb: *mut Orb,
+    key: *const c_char,
+    len: usize,
+    exc: *mut Exception,
+) -> Status {
+    guard(exc, || {
+        let orb = unsafe { &*orb };
+        match unsafe { str_arg(key, len) } {
+            Ok(key) => {
+                orb.unregister_object_key(key);
+                OK
+            }
+            Err(e) => unsafe { set_system(exc, &e) },
+        }
+    })
 }
 
 /// Calls `each(context, host, len, port)` for each TCP endpoint the server

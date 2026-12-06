@@ -22,6 +22,10 @@ break the API).
 - Java: `OrbImpl.endpoints()` and C ABI `rorb_orb_endpoints`: the TCP
   endpoints the server side publishes, with the port the system chose for
   port 0 (#277).
+- Java: `OrbImpl.register_object_key` / `unregister_object_key` and C ABI
+  `rorb_orb_register_object_key` / `rorb_orb_unregister_object_key`: an
+  object answers to a simple object key (`corbaloc::host:port/key`), as
+  `Orb::register_object_key` in the core (#277; OpenRTM-aist's `manager`).
 - docs/omniorb-compat.md: how to build OpenRTM-aist-Python with
   `rustorb-idl` as its IDL compiler.
 

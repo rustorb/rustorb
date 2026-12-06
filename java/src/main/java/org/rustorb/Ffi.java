@@ -399,6 +399,8 @@ final class Ffi {
             FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG));
     static final MethodHandle rorb_orb_register_local_initial_reference = fn("rorb_orb_register_local_initial_reference",
             FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG));
+    static final MethodHandle rorb_orb_register_object_key = fn("rorb_orb_register_object_key",
+            FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG));
     static final MethodHandle rorb_orb_release = fn("rorb_orb_release",
             FunctionDescriptor.ofVoid(JAVA_LONG));
     static final MethodHandle rorb_orb_resolve_initial_references = fn("rorb_orb_resolve_initial_references",
@@ -419,6 +421,8 @@ final class Ffi {
             FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_INT, JAVA_LONG));
     static final MethodHandle rorb_orb_string_to_object = fn("rorb_orb_string_to_object",
             FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG));
+    static final MethodHandle rorb_orb_unregister_object_key = fn("rorb_orb_unregister_object_key",
+            FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG));
     static final MethodHandle rorb_orb_work_pending = fn("rorb_orb_work_pending",
             FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG));
     static final MethodHandle rorb_out_begin_host_value = fn("rorb_out_begin_host_value",

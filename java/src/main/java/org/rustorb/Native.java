@@ -316,6 +316,21 @@ final class Native {
         return names.toArray(new String[0]);
     }
 
+    static long orbRegisterObjectKey(long orb, String key, long obj) {
+        return word((s, out, exc) -> {
+            long p = str(s, key);
+            return (int) Ffi.rorb_orb_register_object_key.invokeExact(orb, p, s.lastLength, obj,
+                    out, exc);
+        });
+    }
+
+    static void orbUnregisterObjectKey(long orb, String key) {
+        run((s, exc) -> {
+            long p = str(s, key);
+            return (int) Ffi.rorb_orb_unregister_object_key.invokeExact(orb, p, s.lastLength, exc);
+        });
+    }
+
     /** rorb_orb_endpoints: the TCP endpoints the server side publishes. */
     static java.net.InetSocketAddress[] orbEndpoints(long orb) {
         List<java.net.InetSocketAddress> list = new ArrayList<>();
