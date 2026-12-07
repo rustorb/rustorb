@@ -148,6 +148,18 @@ void test_anys() {
   CORBA::TypeCode_var tc = a.type();
   CHECK(tc->kind() == CORBA::tk_string);
   CHECK(CORBA::_tc_long->kind() == CORBA::tk_long);
+
+  // A String_var (and a char*) is inserted as a const char*: copied, the
+  // caller keeps its string (OpenRTM's NVUtil::newNV(name, String_var)).
+  CORBA::String_var sv = CORBA::string_dup("kept");
+  CORBA::Any b;
+  b <<= sv;
+  CHECK(std::string(sv.in()) == "kept");
+  CHECK((b >>= s) && std::string(s) == "kept" && s != sv.in());
+  char* raw = CORBA::string_dup("raw");
+  b <<= raw;
+  CHECK((b >>= s) && std::string(s) == "raw" && s != raw);
+  CORBA::string_free(raw);
 }
 
 void test_cdr_stream() {
