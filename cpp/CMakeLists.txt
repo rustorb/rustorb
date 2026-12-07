@@ -239,6 +239,13 @@ target_include_directories(test_classic_generated PRIVATE "${CMAKE_CURRENT_BINAR
 target_link_libraries(test_classic_generated PRIVATE rustorb)
 target_compile_options(test_classic_generated PRIVATE ${RUSTORB_WARNINGS})
 add_test(NAME classic_generated COMMAND test_classic_generated)
+# The DII and the DSI of the classic mapping (classic/include/rustorb/classic/detail/dii.h).
+add_executable(test_classic_dii classic/tests/test_dii.cc
+  "${CMAKE_CURRENT_BINARY_DIR}/idl/ClassicEchoRC.cc")
+target_include_directories(test_classic_dii PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/idl")
+target_link_libraries(test_classic_dii PRIVATE rustorb)
+target_compile_options(test_classic_dii PRIVATE ${RUSTORB_WARNINGS})
+add_test(NAME classic_dii COMMAND test_classic_dii)
 # Client call timeouts, against a server that never answers (POSIX sockets).
 if(UNIX)
   add_executable(test_timeout tests/test_timeout.cc)
@@ -276,7 +283,7 @@ target_link_libraries(test_leak PRIVATE rustorb)
 target_compile_options(test_leak PRIVATE ${RUSTORB_WARNINGS})
 add_test(NAME leak COMMAND test_leak)
 set_tests_properties(mapping ami poa interop any value dynany orb_ops pi dii leak classic_runtime
-                     classic_generated
+                     classic_generated classic_dii
                      PROPERTIES TIMEOUT 120)
 if(RUSTORB_SANITIZE MATCHES "address")
   # The servant of this one receives and returns valuetype graphs with

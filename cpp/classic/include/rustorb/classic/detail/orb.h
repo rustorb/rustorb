@@ -80,6 +80,9 @@ class PolicyError : public UserException {
 
 // --- ORB ---------------------------------------------------------------------------
 
+class Environment;
+typedef Environment* Environment_ptr;
+
 class ORB : public virtual Object {
  public:
   class InvalidName : public UserException {
@@ -171,6 +174,19 @@ class ORB : public virtual Object {
     if (st == RORB_LOCAL_EXCEPTION && exc.local == RORB_INVALID_NAME) throw InvalidName();
     rustorb::classic::check(st, exc);
   }
+
+  // The DII (detail/dii.h).
+  typedef Sequence<ObjVar<Request>> RequestSeq;
+  void create_list(Long count, ObjOut<NVList> new_list);
+  void create_named_value(ObjOut<NamedValue> nv);
+  void create_exception_list(ObjOut<ExceptionList> list);
+  void create_environment(ObjOut<Environment> env);
+  void create_context_list(ObjOut<ContextList> list);
+  void get_default_context(ObjOut<Context> ctx);
+  void send_multiple_requests_oneway(const RequestSeq& req);
+  void send_multiple_requests_deferred(const RequestSeq& req);
+  Boolean poll_next_response();
+  void get_next_response(ObjOut<Request> req);
 
   rorb_orb* _rorb_orb() const { return orb_; }
 

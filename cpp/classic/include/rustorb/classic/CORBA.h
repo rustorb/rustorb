@@ -330,6 +330,28 @@ struct Exc : rorb_exception {
   Exc& operator=(const Exc&) = delete;
 };
 
+// A new system exception of the name NAME of CORBA::NAME (UNKNOWN for
+// a name that is not one).
+inline CORBA::SystemException* make_system(const std::string& name, CORBA::ULong minor,
+                                           CORBA::CompletionStatus completed) {
+#define RUSTORB_CLASSIC_MAKE_IF(NAME) \
+  if (name == #NAME) return new CORBA::NAME(minor, completed);
+  RUSTORB_CLASSIC_SYSTEM_EXCEPTIONS(RUSTORB_CLASSIC_MAKE_IF)
+#undef RUSTORB_CLASSIC_MAKE_IF
+  return new CORBA::UNKNOWN(minor, completed);
+}
+
+// A new system exception of what exc describes.
+inline CORBA::SystemException* make_system(const rorb_exception& exc) {
+  std::string id(exc.repository_id ? exc.repository_id : "", exc.repository_id_len);
+  const std::string prefix = "IDL:omg.org/CORBA/";
+  std::string name;
+  if (id.compare(0, prefix.size(), prefix) == 0) {
+    name = id.substr(prefix.size(), id.rfind(':') - prefix.size());
+  }
+  return make_system(name, exc.minor, static_cast<CORBA::CompletionStatus>(exc.completed));
+}
+
 // Throws the system exception exc describes.
 [[noreturn]] inline void throw_system(const rorb_exception& exc) {
   std::string id(exc.repository_id ? exc.repository_id : "", exc.repository_id_len);
@@ -379,6 +401,22 @@ namespace CORBA {
 
 class Object;
 typedef Object* Object_ptr;
+class Context;
+typedef Context* Context_ptr;
+class ContextList;
+typedef ContextList* ContextList_ptr;
+class NVList;
+typedef NVList* NVList_ptr;
+class NamedValue;
+typedef NamedValue* NamedValue_ptr;
+class ExceptionList;
+typedef ExceptionList* ExceptionList_ptr;
+class Request;
+typedef Request* Request_ptr;
+template <typename T> class ObjOut;
+typedef ObjOut<Request> Request_out;
+// The flags of DII arguments and requests (detail/dii.h).
+typedef ULong Flags;
 class ORB;
 typedef ORB* ORB_ptr;
 class TypeCode;
@@ -415,6 +453,14 @@ class Object {
   ULong _hash(ULong maximum);
   // Whether this is a local object (no core handle).
   virtual Boolean _is_local() const { return handle_ == nullptr; }
+
+  // The DII (detail/dii.h).
+  Request_ptr _request(const char* operation);
+  void _create_request(Context_ptr ctx, const char* operation, NVList_ptr arg_list,
+                       NamedValue_ptr result, Request_out request, Flags req_flags);
+  void _create_request(Context_ptr ctx, const char* operation, NVList_ptr arg_list,
+                       NamedValue_ptr result, ExceptionList_ptr exclist,
+                       ContextList_ptr ctxlist, Request_out request, Flags req_flags);
 
   rorb_object* _rorb_handle() const { return handle_; }
   // A new core handle of the same object, or null.
@@ -781,5 +827,6 @@ typedef SeqVar<StringSeq> StringSeq_var;
 #include <rustorb/classic/detail/orb.h>
 #include <rustorb/classic/PortableServer.h>
 #include <rustorb/classic/detail/stub.h>
+#include <rustorb/classic/detail/dii.h>
 
 #endif  // RUSTORB_CLASSIC_CORBA_H
