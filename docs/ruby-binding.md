@@ -133,6 +133,10 @@ hello.say("hi")
   - `IOP::ServiceContext`・`TaggedComponent`・`TaggedProfile`・`Encoding`、`IOP::CodecFactory#create_codec` と `IOP::Codec`（`encode`・`decode`・`encode_value`・`decode_value`）。例外は `PortableInterceptor::InvalidSlot`・`ORBInitInfo::DuplicateName`・`InvalidName`・`IOP::CodecFactory::UnknownEncoding`・`IOP::Codec::InvalidTypeForEncoding`・`FormatMismatch`・`TypeMismatch`
   - 中身は C 拡張が C ABI の関数表（`rorb_client_interceptor_vtable` など）と `rorb_cri_*`・`rorb_sri_*`・`rorb_ior_info_*`・`rorb_init_info_*`・`rorb_pi_current_*`・`rorb_codec_*` を包む。`interop/run-pi-probe.sh` の `rustorbrb`（`interop/impls/rustorbrb/lib/pi_probe.rb`）は他の ORB と GIOP 1.0〜1.2 で同じ結果
 - **servant manager**：`PortableServer::ServantActivator`（`incarnate`・`etherealize`）、`ServantLocator`（`preinvoke` は `[servant, cookie]` かサーバントだけを返す。`postinvoke` はその cookie を受ける）、`AdapterActivator`（`unknown_adapter`）を継承し、`POA#set_servant_manager`・`the_activator=` で渡す。`PortableServer::ForwardRequest.new(ref)` で別のオブジェクトへ転送する。POA のアップコールのスレッドから GVL を取って呼ぶ。`interop/run-poa-probe.sh rustorbrb` の結果は rustorb のものと同じ
+- **ORB なしの CDR**：`Rustorb::Cdr.encode(type, value, little_endian:)` / `Rustorb::Cdr.decode(type, bytes, little_endian:)` は値と CDR のバイト列を変換する。`type` は TypeCode か `_tc` を持つもの（生成した構造体・union・enum・typedef・例外・インターフェース）。CDR はオフセット 0 から整列する素の形（カプセル化の先頭のバイト順のオクテットはない）で、OpenRTM-aist のデータポートが運ぶ形（`CORBA_CdrMemoryStream`）と同じ（[openrtm-ruby-dotnet.md](openrtm-ruby-dotnet.md)）。コードセットは UTF-8 と UTF-16、`little_endian:` を省くとホストのバイト順。ORB は要らない（`CORBA.ORB_init` を呼ばなくてよい）
+  - `encode_values(types, values)` / `decode_values(types, bytes)` はいくつかの値を1つのストリームに続けて書く・読む（要求や返事の本体と同じ整列）。`Cdr.write { |out| ... }` / `Cdr.read(bytes) { |inp| ... }` はストリームをそのまま渡す
+  - 型に合わない値、足りないバイト列は `CORBA::MARSHAL`（COMPLETED_NO）。中身は `Native.cdr_encode` / `cdr_decode`（`rorb_cdr_encode` / `rorb_in_from_bytes`）
+  - 拡張は `librustorb_ffi` を静的にリンクし、`Init_rustorb_ext` だけを公開する（Linux は version script、macOS は `-exported_symbol`）。`rorb_*` と Rust のランタイムは拡張の中に閉じるので、同じプロセスの別の `librustorb_ffi`（rustorb でビルドした OpenRTM-aist C++ の上の `librtmc` など）とぶつからない
 - **rustorb の拡張**：`CORBA::ORB#call_timeout=`・`CORBA::Object#_call_timeout=`（秒）、`Rustorb::Native` の下の低水準の API
 
 ## 例外
@@ -171,6 +175,7 @@ gem の配布（`librustorb_ffi` の同梱）は [#189](https://github.com/rusto
   - `test_interop`：相互接続の Ruby クライアントの79ケース（`interop/impls/rustorbrb/lib/cases.rb`）、any スイートのケース（`anytest.rb`）、value・abstract・custom スイートのケース（`valuetest.rb`・`abstracttest.rb`・`customtest.rb`）を、同じプロセスのサーバントに向けて流す
   - `test_dynany`：生成した型の DynAny、クラスと例外
   - `test_dii`：DII と DSI
+  - `test_cdr`：`Rustorb::Cdr` のバイト列の形（両方のバイト順）、往復、いくつかの値、TypeCode の値、`MARSHAL`、ORB を作らない別のプロセス
 - rustorb-idl の `python/tests/test_ruby_backend.py`：生成物の形、名前の規則、include、対応しない構文のエラー、`ruby -wc`。golden は `tests/golden/ruby`
 - CI（`ci.yml` の `ruby`）：Linux の Ruby 3.0 と 3.4、macOS の Ruby 3.4 で `rake`。Linux では同梱の CosNaming のコードが生成器の出力と一致することも確かめる
 - 相互接続（[#185](https://github.com/rustorb/rustorb/issues/185)）：`interop/run-matrix.sh` に `rustorbrb`（`interop/impls/rustorbrb`）を加えた

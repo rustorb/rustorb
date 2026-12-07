@@ -119,6 +119,18 @@ namespace Rustorb
             GC.KeepAlive(v);
         }
 
+        /// <summary>The value of the any without its TypeCode (as an argument
+        /// of its type is written).</summary>
+        public void write_any_value(Corba.Any v)
+        {
+            if (v == null)
+            {
+                throw new Corba.BAD_PARAM("a null any", 0, Corba.CompletionStatus.COMPLETED_NO);
+            }
+            Ffi.rorb_out_write_any_value(ptr, v._handle.Raw);
+            GC.KeepAlive(v);
+        }
+
         /// <summary>A value (null, an instance written before in the message
         /// as an indirection, or the state of the instance).</summary>
         public void write_value(Corba.IValueBase? v) => Values.Write(this, v);
@@ -254,6 +266,19 @@ namespace Rustorb
         public Corba.Any read_any()
         {
             nint h = Ffi.rorb_in_read_any(ptr);
+            return h == 0 ? new Corba.Any() : new Corba.Any(new AnyHandle(h));
+        }
+
+        /// <summary>A value of the type tc (written without its TypeCode), as
+        /// an any of that type.</summary>
+        public Corba.Any read_any_value(Corba.TypeCode tc)
+        {
+            if (tc == null)
+            {
+                throw new Corba.BAD_TYPECODE("a null TypeCode", 0, Corba.CompletionStatus.COMPLETED_NO);
+            }
+            nint h = Ffi.rorb_in_read_any_value(ptr, tc._handle.Raw);
+            GC.KeepAlive(tc);
             return h == 0 ? new Corba.Any() : new Corba.Any(new AnyHandle(h));
         }
 

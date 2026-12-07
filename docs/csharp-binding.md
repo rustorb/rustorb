@@ -156,6 +156,15 @@ IDL4 to C# 7.6 が決めているのは、valuetype が抽象クラスになる�
 - `Messaging.ReplyHandler` 一式は生成したもの（`dotnet/generate-stubs.sh`）、`Messaging.ExceptionHolder` は手で書いた valuetype（`Rustorb/Ami.cs`）。`raise_exception()`・`raise_exception_with_list(IList<Corba.TypeCode>)` がユーザー例外またはシステム例外を投げる。ユーザー例外は、生成コードがモジュール初期化子で `Rustorb.UserExceptions.Register` に登録した読み書きの関数でリポジトリ ID から戻す。登録のない ID は `UNKNOWN`（minor 0x4f4d0001、`COMPLETED_YES`）
 - `ExceptionHolder` は valuetype なので、Handler を別のプロセスに置いても届く（状態メンバーの `marshaled_exception` は C ABI の `rorb_cdr_encode` で書いた CDR）
 
+## ORB なしの CDR と操作の表
+
+OpenRTM-aist の .NET 版（[openrtm-ruby-dotnet.md](openrtm-ruby-dotnet.md)）は、値を CDR のバイト列にして `librtmc` に渡す。そのための公開 API：
+
+- `Rustorb.Cdr.Encode(RTC.TimedLongHelper.write, v, littleEndian: true)` / `Cdr.Decode(RTC.TimedLongHelper.read, bytes, littleEndian: true)`：生成したヘルパーの `write` / `read` で、値と CDR を変換する。CDR はオフセット 0 から整列する素の形（カプセル化の先頭のバイト順のオクテットはない）で、OpenRTM のデータポートが運ぶ形（`CORBA_CdrMemoryStream`）と同じ。コードセットは UTF-8 と UTF-16。バイト順を省くとホストのもの。ORB は要らない（`ORB.init` を呼ばなくてよい）
+- `Cdr.Write(Action<CdrOutput>)` / `Cdr.Read(bytes, Action<CdrInput>)`：いくつかの値を1つのストリームに続けて書く・読む（要求や返事の本体と同じ整列）。`Cdr.EncodeAny(any)` / `Cdr.DecodeAny(tc, bytes)` は TypeCode だけで値を扱う（`CdrOutput.write_any_value` / `CdrInput.read_any_value`）
+- 値が型に合わない、またはバイト列が足りないときは `MARSHAL`（`COMPLETED_NO`）。中身は C ABI の `rorb_cdr_encode` / `rorb_in_from_bytes`
+- 操作の表：`rustorb-idl -bcsharp -Wboperations` は、インターフェースのヘルパーに `operations()` を足す。`Rustorb.Operation`（名前、oneway、戻り値と引数の TypeCode とモード、ユーザー例外の `Rustorb.OperationException`、値を読み書きするデリゲート）の配列で、基底の操作と属性の `_get_` / `_set_` も入る。`Invoke(実装, 入力, 出力)` は要求の本体の形で in / inout を読み、`I<Name>Operations` の実装を呼び、返事の本体の形で戻り値と inout / out を書く。ユーザー例外はそのまま投げるので、呼ぶ側が `FindException` で表の項目を探して書く。Ruby の生成コードの `Rustorb::Operation` の表にあたる
+
 ## local インターフェースと IDL 4 の構文
 
 - `local interface L` は、`IL`（`ILOperations` と、基底の `I…` を継承）と、実装の基底になる抽象クラス `L : Corba.LocalObject, IL`（すべての操作と属性が抽象メンバー。中で定義した型と定数も持つ）にする。スタブ、スケルトン、タイはない。`LHelper.narrow(object)` は `IL` ならそのまま、ほかは `BAD_PARAM`。ローカルなオブジェクトは送れないので、`LHelper.write`・`read`（any への `insert` も）は `MARSHAL`（minor 4）。TypeCode は `tk_local_interface`
@@ -166,6 +175,7 @@ IDL4 to C# 7.6 が決めているのは、valuetype が抽象クラスになる�
 ## テスト
 
 - `dotnet/tests/Rustorb.Tests`（`dotnet test dotnet/tests/Rustorb.Tests`。cargo で `librustorb_ffi` を、`rustorb-idl -bcsharp` でテスト用 IDL のコードを作る）
+  - `CdrTests`：`Rustorb.Cdr` のバイト列の形（両方のバイト順）、往復、いくつかの値、any、足りないバイト列
   - `EchoTests`：相互接続の `InteropTest.idl` の全操作（基本型、構造体、union、配列、列、パラメーターの向き、ユーザー例外とシステム例外、属性、oneway、参照、コールバック、Any）を、文字列化した参照を通して同じプロセスで呼ぶ
   - `DynAnyTests`：`AnyTest.idl` の型での DynAny（構造体、union、列、enum、例外、同一性）
   - テストのクラスは順に走らせる（各 fixture がプロセスの ORB を `init` し、終わりに `destroy` するので、並行だと他のクラスの ORB を壊す）
