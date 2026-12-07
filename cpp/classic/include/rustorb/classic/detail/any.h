@@ -52,8 +52,10 @@ class TypeCode {
   TCKind kind() const { return static_cast<TCKind>(rorb_tc_kind(tc_)); }
   Boolean equal(TypeCode_ptr o) const { return o && rorb_tc_equal(tc_, o->tc_) != 0; }
   Boolean equivalent(TypeCode_ptr o) const { return o && rorb_tc_equivalent(tc_, o->tc_) != 0; }
-  const char* id() const { return str(rorb_tc_id); }
-  const char* name() const { return str(rorb_tc_name); }
+  // The strings stay owned by the TypeCode (NUL-terminated copies of the
+  // core's).
+  const char* id() const { return str(rorb_tc_id, -1); }
+  const char* name() const { return str(rorb_tc_name, -2); }
   ULong member_count() const {
     uint32_t n = 0;
     call(rorb_tc_member_count(tc_, &n, &exc_));
@@ -63,7 +65,7 @@ class TypeCode {
     const char* s = nullptr;
     size_t len = 0;
     call(rorb_tc_member_name(tc_, i, &s, &len, &exc_));
-    return s;
+    return keep(static_cast<long>(i), s, len);
   }
   TypeCode_ptr member_type(ULong i) const {
     rorb_typecode* t = nullptr;
@@ -85,11 +87,18 @@ class TypeCode {
 
  private:
   const char* str(rorb_status (*f)(const rorb_typecode*, const char**, size_t*,
-                                   rorb_exception*)) const {
+                                   rorb_exception*),
+                  long key) const {
     const char* s = nullptr;
     size_t len = 0;
     call(f(tc_, &s, &len, &exc_));
-    return s;
+    return keep(key, s, len);
+  }
+  const char* keep(long key, const char* s, size_t len) const {
+    std::lock_guard<std::mutex> lock(strings_mutex_);
+    auto it = strings_.find(key);
+    if (it == strings_.end()) it = strings_.emplace(key, std::string(s ? s : "", len)).first;
+    return it->second.c_str();
   }
   void call(rorb_status st) const {
     if (st == RORB_LOCAL_EXCEPTION) {
@@ -108,6 +117,9 @@ class TypeCode {
   rorb_typecode* tc_;
   std::atomic<ULong> count_;
   mutable rorb_exception exc_{};
+  // id (-1), name (-2) and member names (by index).
+  mutable std::mutex strings_mutex_;
+  mutable std::map<long, std::string> strings_;
 };
 
 inline Boolean is_nil(TypeCode_ptr tc) { return tc == nullptr; }
@@ -375,6 +387,16 @@ class Any {
   };
 
   Any() : a_(rorb_any_new()) {}
+  // The type-unsafe constructor of the mapping, for an any of type tc
+  // without a value only (value null; the parameters and out arguments of
+  // the DII and the DSI): marshalling it or taking a value out of it fails.
+  // A value is NO_IMPLEMENT.
+  Any(TypeCode_ptr tc, void* value, Boolean release = false) : a_(nullptr) {
+    (void)release;
+    if (!tc) throw BAD_TYPECODE(0, COMPLETED_NO);
+    if (value) throw NO_IMPLEMENT(0, COMPLETED_NO);
+    a_ = rorb_any_typed(tc->_rorb_tc());
+  }
   Any(const Any& o) : a_(rorb_any_clone(o.a_)) {}
   Any(Any&& o) noexcept : a_(o.a_), held_(std::move(o.held_)) { o.a_ = rorb_any_new(); }
   ~Any() { rorb_any_release(a_); }
@@ -386,6 +408,12 @@ class Any {
       held_.reset();
     }
     return *this;
+  }
+
+  // As the constructor of the same arguments.
+  void replace(TypeCode_ptr tc, void* value, Boolean release = false) {
+    Any n(tc, value, release);
+    _rorb_set(rorb_any_clone(n.a_));
   }
 
   TypeCode_ptr type() const { return new TypeCode(rorb_any_type(a_)); }

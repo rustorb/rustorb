@@ -227,6 +227,18 @@ jobs:
           interop/run-matrix.sh $pairs
           interop/run-matrix.sh --giop 1.1 $pairs
 
+      # The same through the DII and the DSI of the classic mapping (#287),
+      # as OpenRTM-aist's ORB-independent C API uses them.
+      - name: Run the matrix with the classic C++ DII client and DSI server
+        run: |
+          p=rustorbcxx-dii
+          pairs="$p:$p"
+          for x in omniorbpy omniorb-cpp jacorb rustorb rustorbpy rustorbcpp rustorbjava rustorbcxx rustorbcpp-dii; do
+            pairs="$pairs $p:$x $x:$p"
+          done
+          interop/run-matrix.sh $pairs
+          interop/run-matrix.sh --giop 1.1 $pairs
+
       # The C client calling through CORBA_Request and the C server
       # answering through PortableServer_DynamicImpl (#187), on the basic
       # and any suites (the ones rustorbc runs).

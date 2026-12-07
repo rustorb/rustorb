@@ -1,6 +1,6 @@
 # DII と DSI
 
-[#44](https://github.com/rustorb/rustorb/issues/44)。生成コードなしで要求を組み立てて送る DII（Dynamic Invocation Interface）と、生成コードなしで要求を受ける DSI（Dynamic Skeleton Interface）を、Rust のコア（`rustorb-core`）と Python のバインディングに加えた。C ABI（`rustorb-ffi`）と C++ は [#155](https://github.com/rustorb/rustorb/issues/155)、Java は [#156](https://github.com/rustorb/rustorb/issues/156) で加えた。
+[#44](https://github.com/rustorb/rustorb/issues/44)。生成コードなしで要求を組み立てて送る DII（Dynamic Invocation Interface）と、生成コードなしで要求を受ける DSI（Dynamic Skeleton Interface）を、Rust のコア（`rustorb-core`）と Python のバインディングに加えた。C ABI（`rustorb-ffi`）と C++ は [#155](https://github.com/rustorb/rustorb/issues/155)、Java は [#156](https://github.com/rustorb/rustorb/issues/156)、従来型の C++ マッピング（`cpp/classic`）は [#287](https://github.com/rustorb/rustorb/issues/287) で加えた。
 
 値はすべて Any で受け渡す。valuetype の共有とキャッシュの扱いは静的なスタブ・スケルトンと同じ（C++ と Java は Any が値を参照で持つことで保つ。[valuetype.md](valuetype.md#any-の中のインスタンス)、[#164](https://github.com/rustorb/rustorb/issues/164)）。
 
@@ -91,6 +91,27 @@ IDL to C++11 マッピングの DII / DSI。
 - コンテキスト（`ctx`・`ctxlist`・`Request::ctx()`・`ServerRequest::ctx()`）と `get_default_context` は `NO_IMPLEMENT`
 - valuetype：Any は値を参照で持つ（[valuetype.md](valuetype.md#any-の中のインスタンス)）。同じインスタンスを2つの引数の Any に入れると1つの値として送られ、DSI のサーバントが2つの引数から取り出すと同じインスタンスになる（[#164](https://github.com/rustorb/rustorb/issues/164)）
 
+## 従来型の C++（`<rustorb/classic/CORBA.h>`、`detail/dii.h`）
+
+OpenRTM-aist が使う従来型の C++ マッピング（[openrtm-cpp.md](openrtm-cpp.md)）の DII / DSI。OpenRTM-aist の上の ORB に依存しない C API（[openrtm-ruby-dotnet.md](openrtm-ruby-dotnet.md)）のサービスポートが使う。API は C++ マッピング 1.3 のとおりで、ポインター（`_ptr`）と `_var` で持つ。
+
+- `obj->_request(op)`（`Request_ptr`）と `obj->_create_request(ctx, op, arg_list, result, [exclist, ctxlist,] request.out(), flags)`、`orb->create_list(n, list.out())` / `create_named_value` / `create_exception_list` / `create_environment`
+- `CORBA::Request`：`add_in_arg([name])` / `add_inout_arg` / `add_out_arg` が `Any&` を返す。`out` には型だけを入れる（`any.replace(tc, 0)` か、その型の値）。`set_return_type`、`exceptions()->add(tc)`、`invoke`・`send_oneway`・`send_deferred`・`poll_response`・`get_response`、`return_value()`、`env()`、`arguments()`・`result()`・`target()`・`operation()`
+- `NVList`（`add`・`add_item`・`add_value`・`add_item_consume`・`add_value_consume`・`item`・`remove`・`count`、範囲外は `CORBA::Bounds`）、`NamedValue`（`name()`・`value()`・`flags()`）、`ExceptionList`（`add`・`add_consume`・`item`・`remove`・`count`）、`Environment`
+- `orb->send_multiple_requests_oneway` / `_deferred`（`CORBA::ORB::RequestSeq`）、`poll_next_response`、`get_next_response(req.out())`
+- `PortableServer::DynamicImplementation` を継承して `invoke(CORBA::ServerRequest_ptr)` と `char* _primary_interface(oid, poa)` を書く。`ServerRequest` は `operation()`・`arguments(nvlist)`・`set_result`・`set_exception`
+- 型だけの Any：`CORBA::Any(tc, 0)` と `any.replace(tc, 0)`（1.1 の型安全でない形。値のポインターを渡すのは `NO_IMPLEMENT`）
+- システム例外を Any に入れる `operator<<=(Any&, const SystemException&)`
+
+決めたこと：
+
+- 呼び出しの例外は投げずに `req->env()->exception()` に入れる（マッピングのとおり）。ユーザー例外は例外リストの TypeCode で読んだ本体の Any を持つ `CORBA::UnknownUserException`、リストにないものは `UNKNOWN`（minor `0x4f4d0001`）、システム例外はその型の例外。順番の誤り（`send_deferred` の前の `get_response` など）だけは `BAD_INV_ORDER` を投げる。Java と同じ
+- 所有はマッピングのとおり：`NVList::add` などが返す `NamedValue_ptr`、`ExceptionList::item` の TypeCode、`Request` のアクセサーが返すものはリストや要求が持つ（解放しない）。`_create_request` に渡したリストと `NamedValue` は要求が参照を足して持つ。`ServerRequest::arguments` は渡された `NVList` を引き取る
+- `ServerRequest::set_exception` にはユーザー例外の Any のほか、システム例外の Any（`any <<= CORBA::NO_RESOURCES(...)`）も渡せる。そのときの返事はそのシステム例外。`invoke` から `CORBA::UnknownUserException` を投げると、その Any を `set_exception` したのと同じ。システム例外を投げるとそれが返事
+- `_primary_interface` は1回だけ空の id と nil の POA で呼び、リポジトリ ID にする。`_is_a` はその ID に答える（基底のインターフェースは `_is_a` を上書きして足す）
+- それ以外は IDL to C++11 版と同じ：送るたびに C ABI の要求を作る（同じ `Request` を何度も送れる）、ローカルなオブジェクトへの `_request` は `NO_IMPLEMENT`、`get_next_response` は1ミリ秒ごとに見て回る、コンテキストは `NO_IMPLEMENT`
+- 従来型のマッピングには valuetype がまだないので、その扱いはない
+
 ## Java（`org.omg.CORBA`・`org.omg.PortableServer`）
 
 [#156](https://github.com/rustorb/rustorb/issues/156)。IDL to Java マッピングの DII / DSI を、C ABI の `rorb_request_*` と `rorb_server_request_*` の上に FFM で載せた。クラスとメソッドは標準の javadoc のとおりで、ランタイム（`java/`）が持つ。
@@ -139,6 +160,8 @@ IDL to C++11 マッピングの DII / DSI。
 - 相互接続：`interop/impls/rustorbpy-dii` は `rustorbpy` のクライアントとサーバーを、スタブの呼び出しを DII に、サーバントを DSI に差し替えて動かす（`dii_adapters.py`）。basic・any・value・abstract で、omniORB C++・omniORBpy・rustorb（Rust・Python）との組が両方向で `rustorbpy` と同じ結果になる（失敗は `long double` と omniORBpy の wchar の既知のものだけ）。CI では basic（GIOP 1.2 / 1.1）・any・value を回す。valuetype の共有はこの value の組で確かめる
 - `cpp/tests/test_dii.cc`：basic・any・value の相互接続の項目を、C++ の DII → DSI、DII → 静的なサーバント、静的なスタブ → DSI の3通りで回す。API の項目：アクセサー、`_create_request`、システム例外、deferred と `get_next_response`、`send_multiple_requests_*`、`NVList` と `Bounds`、ローカルなオブジェクト、`ServerRequest` の呼び出し順、SyncScope に従う oneway、インターセプターの `arguments`・`result`・`exceptions`
 - 相互接続：`interop/impls/rustorbcpp-dii` は `rustorbcpp` のクライアントとサーバーを、スタブの呼び出しを DII に、サーバントを DSI に差し替えて動かす（`dii_adapters.h`、環境変数 `RUSTORB_DII=1`）。basic（GIOP 1.2 / 1.1）・any・value で、omniORB C++・omniORBpy・`rustorbpy-dii` との組が両方向で `rustorbcpp` と同じ結果になる（失敗は `long double` と omniORBpy の wchar の既知のものだけ）。CI でも回す
+- `cpp/classic/tests/test_dii.cc`（ctest の `classic_dii`）：`ClassicEcho.idl` で、従来型の C++ の DII → 静的なサーバント、DII → DSI、静的なスタブ → DSI。API の項目：`NVList`・`ExceptionList`・`Environment`、`_create_request`、`env()` に入るユーザー例外・リストにない例外・システム例外、`set_exception` のシステム例外、deferred と `send_multiple_requests_*`・`get_next_response`、`arguments` の2回目、値のない Any の送信、コンテキスト、ローカルなオブジェクト、DSI のサーバントの `_this()`
+- 相互接続：`interop/impls/rustorbcxx-dii` は `rustorbcxx` のクライアントとサーバーを、スタブの呼び出しを DII に、サーバントを DSI に差し替えて動かす（`interop/impls/rustorbcxx/dii_adapters.h`、環境変数 `RUSTORB_DII=1`）。basic（GIOP 1.2 / 1.1）で、omniORB C++・omniORBpy・JacORB・rustorb の各実装との組を両方向で CI で回す
 - `java/src/test/java/org/rustorb/test/DiiTest.java`：basic・any・value の相互接続の項目（`interop/impls/java/interop/DiiAdapters.java`）を、Java の DII → DSI、DII → 静的なサーバント、静的なスタブ → DSI の3通りで回す。API の項目：アクセサーと同じ要求の再送、`_create_request` と例外リスト、システム例外とリストにないユーザー例外、NVList などの `Bounds`、deferred と `get_next_response`、`send_multiple_requests_*`、`ServerRequest` の呼び出し順、値のない `out`、ローカルなオブジェクト、同一 ORB 内。`DiiPiTest.java`：インターセプターの `arguments`・`result`・`exceptions`
 - 相互接続：`interop/impls/rustorbjava-dii` は `rustorbjava` のクライアントとサーバーを、スタブの呼び出しを DII に、サーバントを DSI に差し替えて動かす（`interop/impls/java/interop/DiiAdapters.java`、環境変数 `RUSTORB_DII=1`）。basic（GIOP 1.2 / 1.1）・any・value で、omniORB C++・omniORBpy・JacORB・rustorb の各実装との組が両方向で `rustorbjava` と同じ結果になる（失敗は既知のものだけ）。CI でも回す
 - `dotnet/tests/Rustorb.Tests/DiiTests.cs`：.NET の DII → 静的なサーバントと DSI、静的なスタブ → DSI、deferred と `get_next_response`、`NVList` と `ExceptionList`、oneway
