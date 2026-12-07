@@ -20,16 +20,6 @@ break the API).
   types of the operation tables of `rustorb-idl -bcsharp -Wboperations`
   (`Rustorb.Operation`, `Rustorb.Parameter`, `Rustorb.OperationException`)
   (#286).
-
-### Changed
-
-- Ruby: the extension exports only `Init_rustorb_ext`; the `rorb_*`
-  functions and the Rust runtime of the statically linked
-  `librustorb_ffi` stay inside it, so another `librustorb_ffi` in the same
-  process does not clash with it (#286).
-
-### Added
-
 - Classic C++: `resolve_initial_references("omniINSPOA")`, the POA
   OpenRTM-aist activates its manager and RTCs in so that
   `corbaloc::host:port/<id>` reaches them (over
@@ -73,6 +63,10 @@ break the API).
 
 ### Changed
 
+- Ruby: the extension exports only `Init_rustorb_ext`; the `rorb_*`
+  functions and the Rust runtime of the statically linked
+  `librustorb_ffi` stay inside it, so another `librustorb_ffi` in the same
+  process does not clash with it (#286).
 - `_is_equivalent` (all bindings) counts IIOP profiles with the same host,
   port and object key as the same however they are encoded, and `_hash`
   follows it: the JDK's ORB passes a rustorb reference on with its
