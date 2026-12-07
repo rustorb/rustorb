@@ -590,11 +590,6 @@ inline void operator<<=(Any& a, const char* s) {
   a._rorb_insert(_tc_string, s,
                  [](rorb_out* out, const char* x) { rustorb::classic::cdr::write_string(out, x); });
 }
-// Takes s.
-inline void operator<<=(Any& a, char* s) {
-  String_var keep(s);
-  a <<= static_cast<const char*>(s);
-}
 inline void operator<<=(Any& a, Any::from_string s) {
   if (s.bound == 0) {
     a <<= static_cast<const char*>(s.val);
