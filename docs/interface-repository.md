@@ -51,7 +51,7 @@ OpenRTM では、RTC のポートがデータ型やサービスインターフ�
 | valuetype、value box、`describe_value`・`describe_ext_value` | ○ | |
 | 名前のない型：`PrimitiveDef`・`StringDef`・`WstringDef`・`FixedDef`・`SequenceDef`・`ArrayDef` | ○ | `type_def` などの属性が返すので必要 |
 | `Object::_interface`、`ORB::create_operation_list` | ○ | コア（#306）、Python（#308）。ほかの言語は #310 |
-| 書き込み：`create_*`、属性の設定（`_set_*`）、`move`、`destroy` | × | 呼ばれたら `NO_IMPLEMENT`（下の「決めてほしいこと」） |
+| 書き込み：`create_*`、属性の設定（`_set_*`）、`move`、`destroy` | × | 呼ばれたら `NO_IMPLEMENT` |
 | CCM：`ComponentIR` の全部 | × | rustorb 全体で対象外 |
 | 動いている IFR への追加・更新 | × | データファイルを足して起動し直す。将来の候補 |
 
@@ -79,7 +79,7 @@ OpenRTM では、RTC のポートがデータ型やサービスインターフ�
 
 ## IFR データファイル
 
-`rustorb-idl -bifr Foo.idl` が `Foo.ifr.json` を書く。形式は JSON を提案する。Python の生成器が追加の依存なしで書け、人が読めて、差分が取りやすい。
+`rustorb-idl -bifr Foo.idl` が `Foo.ifr.json` を書く。形式は JSON にする。Python の生成器が追加の依存なしで書け、人が読めて、差分が取りやすい。
 
 - `#include` した IDL の定義も同じファイルに入れる（1つのファイルで閉じる。`-brust` と同じ考え方）。参照先が必ず解決できるので、IFR はファイル単位で検証できる
 - 定義は宣言の順に並べる。IFR の `contents` はこの順で返し、書き戻しも同じ順で出す
@@ -151,7 +151,7 @@ crates/rustorb-ifr/
 rustorb-ifr -start [PORT] -load Foo.ifr.json [-load ...] [-load-dir DIR]
 ```
 
-- 起動時に IOR と `corbaloc:` の URL を出す。`-ORBendPoint` などの `-ORB` オプションは `rustorb-names` と同じに受ける
+- `-start` にポートを書かなければ既定のポート（仮に 12809）で待ち受ける。起動時に IOR と `corbaloc:` の URL を出す。`-ORBendPoint` などの `-ORB` オプションは `rustorb-names` と同じに受ける
 - 状態はデータファイルだけなので、ログや永続化のディレクトリは持たない。定義を変えるときは、ファイルを差し替えて起動し直す
 - アプリケーションに埋め込むこともできる（`InterfaceRepository::start`）。サーバーのプロセスが自分の IDL の IFR を兼ねる使い方ができる
 
@@ -160,7 +160,7 @@ rustorb-ifr -start [PORT] -load Foo.ifr.json [-load ...] [-load-dir DIR]
 - **サーバー側**：オブジェクトへの暗黙の操作 `_interface` を受けたら、ORB の初期参照 `InterfaceRepository`（`-ORBInitRef InterfaceRepository=corbaloc::host:port/InterfaceRepository`）に `lookup_id(サーバントのリポジトリ ID)` を送り、返ってきた参照をそのまま返す。初期参照がない、IFR に届かない、定義がない場合は `INTF_REPOS`（minor は仕様の表に合わせる）。コアは `rustorb-ifr` に依存できないので、この1つの呼び出しだけをコアの中に直接書く
 - **クライアント側**：`ObjectRef::get_interface()` が `_interface` を送る。型付きの `InterfaceDef` への絞り込みは `rustorb-ifr` の側で行う
 - **`ORB::create_operation_list(OperationDef)`**：`OperationDef` の `params` から DII の `NVList` を作る。[orb-operations.md](orb-operations.md) で IFR がないために入れなかったもの
-- Python は `Object._get_interface()` と、標準の Python マッピングどおり `CORBA` モジュールの IFR の型（#308）。ほかの言語は #310 で、どこまでやるかを決める
+- Python は `Object._get_interface()` と、標準の Python マッピングどおり `CORBA` モジュールの IFR の型（#308）。C++（C++11 と従来型）・Java・Ruby・.NET も同じものをそろえる（#310）
 
 ## IFR から IDL への書き戻し（rustorb-ifr2idl）
 
@@ -223,19 +223,34 @@ IDL → `-bifr` → 書き戻し → `-bifr` で、同じデータファイル�
 | 6 | [#307](https://github.com/rustorb/rustorb/issues/307) | 他の ORB との相互接続テスト | rustorb |
 | 7 | [#308](https://github.com/rustorb/rustorb/issues/308) | Python の IFR スタブと `_get_interface` | rustorb |
 | 8 | [#309](https://github.com/rustorb/rustorb/issues/309) | `rustorb-ifr2idl`（書き戻し、統合、食い違いの検出） | rustorb-idl |
-| 9 | [#310](https://github.com/rustorb/rustorb/issues/310) | ほかの言語の `_get_interface` と IFR スタブ | rustorb、rustorb-idl |
+| 9 | [#310](https://github.com/rustorb/rustorb/issues/310) | C++・Java・Ruby・.NET の `_get_interface` と IFR スタブ | rustorb、rustorb-idl |
 | 10 | [#311](https://github.com/rustorb/rustorb/issues/311) | リリース、ドキュメントサイト、複数ホストの例 | 各リポジトリ |
 
 2 と 3 は、データファイルの形式がこの文書で固まれば並行して進められる。8 は 7 の Python クライアントを使う。4 までで「IFR を立てて他の ORB のツールから読む」ことができ、8 までで最初の想定の使い方が通る。
 
-## 決めてほしいこと
+## 決めたこと
 
-| | 提案 | ほかの案 |
+2026-12-07、ysuga。
+
+| | 決定 | メモ |
 | --- | --- | --- |
-| データファイルの形式 | JSON（`*.ifr.json`） | CDR のバイナリ（小さいが、Python の生成器に CDR の書き込みが要り、人が読めない） |
-| デーモンの既定のポート | 既定を持たず、`-start PORT` で必ず指定する（IFR には決まったポートがない） | rustorb で1つ決める（各ホストで同じ番号になり、統合する側が楽になる） |
-| 書き込みの操作の答え | `NO_IMPLEMENT` | `NO_PERMISSION`（「読み取り専用」の意味は近いが、将来書き込みを実装したときに意味が変わる） |
-| ほかの言語（#310）の範囲 | Rust と Python を先に作り、残りは需要を見て決める | 全部の言語を最初からそろえる |
+| データファイルの形式 | JSON（`*.ifr.json`） | IFR の中身をどう用意するかは実装に任されていて（仕様 14.3 Implementation Dependencies）、ファイルの形式は仕様の対象ではない |
+| デーモンの既定のポート | rustorb で1つ決め、`-start PORT` と `-ORBendPoint` で変えられるようにする。番号は仮に **12809**（Naming の 2809 に 10000 を足したもの） | あとから変えてよい。下の「ほかの実装の既定のポート」 |
+| 書き込みの操作の答え | `NO_IMPLEMENT` | |
+| 言語の範囲 | Rust、Python、C++、Java、Ruby、.NET（C#）をそろえる。Rust と Python が先（#308）、残りは #310 | OpenRTM で使うため。C は需要を見て決める |
+
+### ほかの実装の既定のポート
+
+公開されている説明書で調べた範囲では、IFR に決まったポートを持つ実装は見つからなかった。CORBA の仕様にも IFR のポートの定めはない（`corbaloc` の既定の 2809 は Naming などの初期参照を引くためのもの）。
+
+| 実装 | 説明書にある起動のしかた | 既定のポート |
+| --- | --- | --- |
+| MICO（`ird`） | `ird -ORBIIOPAddr inet:<host>:8888` のように必ずアドレスを渡し、クライアントは `-ORBIfaceRepoAddr` で同じアドレスを指す | なし（8888 は例） |
+| ORBacus（`irserv`） | `irserv --ior > IntRep.ref` で IOR をファイルに書き、クライアントは `-ORBrepository` でその IOR を渡す | 説明書には見当たらない |
+| TAO | オプションの説明書は Naming（10013）・Trading（10016）・Implementation Repository（10018）の既定のポートを挙げるが、Interface Repository は挙げていない | 説明書には見当たらない |
+| JacORB、omniORB | 読めた範囲の説明書では確認できなかった | 不明 |
+
+つまり他の実装は「IOR を渡す」か「アドレスを毎回指定する」のどちらかで、そろえる相手がない。rustorb では各ホストで同じ番号になるほうが統合する側が楽なので、既定を1つ持つ。12809 が IANA に登録されていないことは確かめられていない（登録簿をこの環境から引けなかった）ので、#305 で確かめてから決める。
 
 ## リスク
 
