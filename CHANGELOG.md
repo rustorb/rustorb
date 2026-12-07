@@ -80,6 +80,11 @@ break the API).
   without a call, so `Helper.narrow` of an object of this process works
   while its POA manager is still holding (OpenRTM-aist-Java does this).
 - The OpenRTM-aist-Python interop test uses its current master (e1836de).
+- Classic C++: inserting a `char*` (or a non-const `String_var`) into an
+  `Any` copies the string, as in the standard mapping; the runtime took
+  ownership of it, so OpenRTM-aist's `NVUtil::newNV(name, String_var)`
+  freed the string twice and pull data port connections of the rustorb
+  build of OpenRTM-aist crashed (#289).
 
 ## [0.8.2] - 2026-12-05
 
