@@ -1,0 +1,250 @@
+# Interface Repository：読み取り専用の IFR と、IDL との行き来の設計
+
+Dec 7, 2026 · @ysuga · [#301](https://github.com/rustorb/rustorb/issues/301) の計画、[#302](https://github.com/rustorb/rustorb/issues/302) の設計
+
+rustorb に CORBA の Interface Repository（IFR、CORBA 3.4 Part 1 の 14 章）を部分的に入れる。IFR は「この ORB で使っている IDL の定義」を CORBA オブジェクトとして公開するサービスで、リポジトリ ID から型や操作の定義を実行時に引ける。これまで rustorb は IFR を対象外にしていて、`_interface` は `INTF_REPOS` を返していた（[corba-compliance.md](corba-compliance.md)）。
+
+この文書は計画と設計であり、実装はまだない。
+
+## 結論
+
+- **読み取り専用の IFR** を作る。`lookup_id`・`lookup`・`contents`・`describe` 系・TypeCode と、`Object::_interface`（`get_interface`）を扱う。書き込みの API（`create_*`、属性の設定、`move`、`destroy`）は最初は作らない。CCM の定義（`ComponentIR`）は対象外のまま
+- **サーバーは `rustorb-ifr` クレート**として rustorb リポジトリに置く（`rustorb-naming` と同じ形、MIT OR Apache-2.0）。GPL の idl_parser には依存しない
+- **IDL の中身は `rustorb-idl -bifr` が「IFR データファイル」に書き出す**。IFR はそのファイルを読むだけで、IDL を自分では解析しない。ファイルの形式はこの文書で決め、生成器の出力はデータなので GPL の対象にならない（生成コードと同じ扱い）
+- **IFR から IDL への書き戻し**を rustorb-idl に足す（`rustorb-ifr2idl`）。離れた IFR をたどって IDL のテキストを作り、そこからスタブを生成する。複数のホストの IFR を読んだときは、同じリポジトリ ID で中身が違う定義を見つけて報告する
+- IFR は**ふつうの CORBA サービス**なので、読む側も `_interface` を呼ばれる側も rustorb でなくてよい。omniORB で動いている RTC のホストに `rustorb-ifr` を1つ立てるだけでも使える
+
+## 使い方の想定
+
+複数のホストがそれぞれ ORB と IFR を動かす。統合する側のツールは各ホストの IFR を読み、そこで使われている IDL を知り、スタブを生成するか DII で呼び出す。
+
+```
+ ホスト A                         ホスト B
+ ┌──────────────────────┐       ┌──────────────────────┐
+ │ サーバー（任意の ORB）  │       │ サーバー（任意の ORB）  │
+ │ rustorb-ifr           │       │ rustorb-ifr           │
+ │   ← A.ifr.json        │       │   ← B.ifr.json        │
+ └──────────▲───────────┘       └──────────▲───────────┘
+            │ lookup_id / contents / describe │
+            └──────────────┬─────────────────┘
+                 統合する側のホスト
+                 rustorb-ifr2idl → merged.idl → rustorb-idl -bpython など
+                 または DII（create_operation_list）
+```
+
+1. 各ホストで、使っている IDL を `rustorb-idl -bifr` にかけて `*.ifr.json` を作り、`rustorb-ifr -load` で起動する
+2. 統合する側で `rustorb-ifr2idl corbaloc::hostA:PORT/InterfaceRepository corbaloc::hostB:PORT/InterfaceRepository -o idl/` を実行する。定義が食い違っていればここで止まる
+3. できた IDL から `rustorb-idl -b...` でスタブを作る
+
+OpenRTM では、RTC のポートがデータ型やサービスインターフェースのリポジトリ ID（`IDL:RTC/TimedLong:1.0` など）をすでに公開している。ツールはその ID をロボットの IFR の `lookup_id` に渡せば、型の構造や操作の一覧を得られる。この経路は `_interface` を使わないので、RTC の ORB が IFR を知らなくても動く。
+
+## 対象の範囲
+
+| | 最初の版 | メモ |
+| --- | --- | --- |
+| `Repository`：`lookup_id`、`get_primitive`、`get_canonical_typecode` | ○ | |
+| `Container`：`lookup`、`contents`、`lookup_name`、`describe_contents` | ○ | |
+| `Contained`：`id`・`name`・`version`・`defined_in`・`absolute_name`・`containing_repository` の取得、`describe` | ○ | |
+| `IRObject::def_kind`、`IDLType::type` | ○ | |
+| module、const、typedef、struct、union、enum、exception、native | ○ | |
+| interface（抽象・ローカルを含む）、属性（取得・設定の例外を含む）、操作、`describe_interface`・`describe_ext_interface`、`is_a` | ○ | オブジェクトは `Ext*` の型で公開する |
+| valuetype、value box、`describe_value`・`describe_ext_value` | ○ | |
+| 名前のない型：`PrimitiveDef`・`StringDef`・`WstringDef`・`FixedDef`・`SequenceDef`・`ArrayDef` | ○ | `type_def` などの属性が返すので必要 |
+| `Object::_interface`、`ORB::create_operation_list` | ○ | コア（#306）、Python（#308）。ほかの言語は #310 |
+| 書き込み：`create_*`、属性の設定（`_set_*`）、`move`、`destroy` | × | 呼ばれたら `NO_IMPLEMENT`（下の「決めてほしいこと」） |
+| CCM：`ComponentIR` の全部 | × | rustorb 全体で対象外 |
+| 動いている IFR への追加・更新 | × | データファイルを足して起動し直す。将来の候補 |
+
+`DefinitionKind` の列挙は、CCM の種類（`dk_Component` など）も含めて仕様どおりに全部持つ。列挙の値がワイヤー上の番号になるので、削ると後ろの番号がずれるためである。
+
+## 全体の構成
+
+```
+ Foo.idl ──► rustorb-idl -bifr ──► Foo.ifr.json          （rustorb-idl、GPL。idl_parser を使う）
+                                       │ ファイルを読むだけ
+                                       ▼
+                              rustorb-ifr（クレート＋デーモン） （rustorb、MIT OR Apache-2.0）
+                                       │ IIOP（標準の IFR インターフェース）
+                                       ▼
+ IFR のクライアント：rustorb-ifr2idl、他の ORB のツール、_interface を解決する ORB
+```
+
+| 置き場所 | 中身 | ライセンス |
+| --- | --- | --- |
+| `rustorb/rustorb` `crates/rustorb-ifr` | モデル、データファイルの読み込み、IFR のサーバント、Rust のクライアント、デーモン `rustorb-ifr` | MIT OR Apache-2.0 |
+| `rustorb/rustorb` `crates/rustorb-core` | `_interface`、`get_interface`、`create_operation_list` | MIT OR Apache-2.0 |
+| `rustorb/rustorb-idl` | `-bifr` backend、`rustorb-ifr2idl` | GPL-3.0-or-later |
+
+`rustorb-ifr` が依存するのは `rustorb-core` と JSON の読み込み（`serde_json`）だけにする。
+
+## IFR データファイル
+
+`rustorb-idl -bifr Foo.idl` が `Foo.ifr.json` を書く。形式は JSON を提案する。Python の生成器が追加の依存なしで書け、人が読めて、差分が取りやすい。
+
+- `#include` した IDL の定義も同じファイルに入れる（1つのファイルで閉じる。`-brust` と同じ考え方）。参照先が必ず解決できるので、IFR はファイル単位で検証できる
+- 定義は宣言の順に並べる。IFR の `contents` はこの順で返し、書き戻しも同じ順で出す
+- 各定義は、種類・名前・リポジトリ ID・版・定義元の IDL ファイル名を持つ。ファイル名は食い違いを報告するときに使う
+- 型の参照は、名前のある型ならリポジトリ ID、名前のない型（`sequence<long>`、`string<8>`、配列、`fixed`）はその場に構造を書く
+- 定数の値は、型に応じた JSON の値で持つ（`long long` と `fixed` は文字列）。式は残らない
+- 形式の版（`"rustorb_ifr": 1`）を先頭に持つ。読む側は知らない版を拒否する
+
+```json
+{
+  "rustorb_ifr": 1,
+  "generator": "rustorb-idl 0.10.0",
+  "source": "BasicDataType.idl",
+  "definitions": [
+    { "kind": "module", "name": "RTC", "id": "IDL:RTC:1.0", "version": "1.0",
+      "file": "BasicDataType.idl",
+      "contents": [
+        { "kind": "struct", "name": "Time", "id": "IDL:RTC/Time:1.0", "version": "1.0",
+          "members": [
+            { "name": "sec",  "type": { "kind": "ulong" } },
+            { "name": "nsec", "type": { "kind": "ulong" } } ] },
+        { "kind": "struct", "name": "TimedLong", "id": "IDL:RTC/TimedLong:1.0", "version": "1.0",
+          "members": [
+            { "name": "tm",   "type": { "ref": "IDL:RTC/Time:1.0" } },
+            { "name": "data", "type": { "kind": "long" } } ] }
+      ] }
+  ]
+}
+```
+
+細かい項目（interface の `bases`・`operations`・`attributes`、union の `discriminator` と `labels`、valuetype の `base`・`supports`・`members`・`factories` など）は #303 で決め、この節に書き足す。
+
+### 複数のファイルを読むとき
+
+1つの IFR に複数のデータファイルを読ませると、共通の IDL（`BasicDataType.idl` など）の定義が重なる。
+
+- 同じリポジトリ ID で**中身が同じ**定義は1つにまとめる
+- 同じリポジトリ ID で**中身が違う**定義は読み込みエラーにし、両方のファイル名と IDL ファイル名を出す。IFR は起動しない
+- module は開き直せるので、中身を合わせる
+
+「中身が同じ」は構造で比べる。定義元のファイル名や並び順の違いは無視する。
+
+## rustorb-ifr クレート
+
+`rustorb-naming` と同じ形にする。
+
+```
+crates/rustorb-ifr/
+  src/lib.rs
+  src/idl/interface_repository.rs   rustorb-idl -brust の出力（チェックイン）
+  src/model.rs                      定義の木、リポジトリ ID の索引、TypeCode の組み立て
+  src/load.rs                       データファイルの読み込みと検証、複数ファイルの統合
+  src/server.rs                     InterfaceRepository::start(orb, model)
+  src/client.rs                     型付きのクライアント
+  src/bin/rustorb-ifr.rs            デーモン
+```
+
+- **IFR の IDL**：仕様の 14.8 から `ComponentIR` を除いたものを IDL ファイルとして持ち、`rustorb-idl -brust` でスタブとスケルトンを生成してチェックインする。`module CORBA`・`#pragma prefix "omg.org"`・`TypeCode` や `any` を含む IDL なので、生成器や idl_parser が通らない箇所が出るかもしれない。idl_parser の不具合は別プロジェクトに報告し、ここでは直さない
+- **モデル**：読み込んだ定義を木で持ち、リポジトリ ID と絶対名の索引を作る。変更しないので、起動後はロックなしで読める。TypeCode は起動時に組み立てる（再帰する型を含む）
+- **オブジェクトの持ち方**：定義は数が多いので、1つの POA（PERSISTENT、USER_ID、NON_RETAIN）と ServantLocator で全部を配る。オブジェクト ID は「種類＋リポジトリ ID」。名前のない型と基本型は、構造を正規化して符号化したものを ID にする。同じデータで起動し直せば、前のオブジェクト参照がそのまま使える
+- **Repository**：単純キー `InterfaceRepository` で公開する（`corbaloc::host:port/InterfaceRepository`）
+- **Ext 系**：interface は `ExtInterfaceDef`（抽象・ローカルはそれぞれの Ext 版）、属性は `ExtAttributeDef`、valuetype は `ExtValueDef` として公開する。CORBA 2 の頃のクライアントは基底の `InterfaceDef` などとして読める
+- **`get_canonical_typecode`**：リポジトリ ID だけの TypeCode を、リポジトリにある完全なものに置き換えて返す。リポジトリにない ID はそのまま残す
+- **書き込みの操作**：全部同じシステム例外を返す。スケルトンには操作として存在させ、`BAD_OPERATION` にはしない
+
+### デーモン
+
+```
+rustorb-ifr -start [PORT] -load Foo.ifr.json [-load ...] [-load-dir DIR]
+```
+
+- 起動時に IOR と `corbaloc:` の URL を出す。`-ORBendPoint` などの `-ORB` オプションは `rustorb-names` と同じに受ける
+- 状態はデータファイルだけなので、ログや永続化のディレクトリは持たない。定義を変えるときは、ファイルを差し替えて起動し直す
+- アプリケーションに埋め込むこともできる（`InterfaceRepository::start`）。サーバーのプロセスが自分の IDL の IFR を兼ねる使い方ができる
+
+## `_interface` と `get_interface`
+
+- **サーバー側**：オブジェクトへの暗黙の操作 `_interface` を受けたら、ORB の初期参照 `InterfaceRepository`（`-ORBInitRef InterfaceRepository=corbaloc::host:port/InterfaceRepository`）に `lookup_id(サーバントのリポジトリ ID)` を送り、返ってきた参照をそのまま返す。初期参照がない、IFR に届かない、定義がない場合は `INTF_REPOS`（minor は仕様の表に合わせる）。コアは `rustorb-ifr` に依存できないので、この1つの呼び出しだけをコアの中に直接書く
+- **クライアント側**：`ObjectRef::get_interface()` が `_interface` を送る。型付きの `InterfaceDef` への絞り込みは `rustorb-ifr` の側で行う
+- **`ORB::create_operation_list(OperationDef)`**：`OperationDef` の `params` から DII の `NVList` を作る。[orb-operations.md](orb-operations.md) で IFR がないために入れなかったもの
+- Python は `Object._get_interface()` と、標準の Python マッピングどおり `CORBA` モジュールの IFR の型（#308）。ほかの言語は #310 で、どこまでやるかを決める
+
+## IFR から IDL への書き戻し（rustorb-ifr2idl）
+
+rustorb-idl のパッケージに入れるコマンド。
+
+```
+rustorb-ifr2idl [オプション] SOURCE...
+  SOURCE            IFR の URL（corbaloc:、IOR:）か、.ifr.json ファイル
+  -o DIR            出力先。既定は最上位の module ごとに1ファイル
+  --single FILE     1つのファイルに出す
+  --id ID           この定義と、それが依存する定義だけを出す（複数可）
+  --module NAME     この module だけ（複数可）
+  -b BACKEND ...    書いた IDL をそのまま rustorb-idl の backend に渡す
+```
+
+- IFR の URL を読むには CORBA のクライアントが要る。rustorb の Python パッケージを使い、`pip install rustorb-idl[ifr]` で入るオプションの依存にする。`.ifr.json` だけを読むなら ORB は要らない
+- 中では、IFR をたどってデータファイルと同じモデルを作り、そこから IDL を書く。つまり「IFR → モデル」と「モデル → IDL」の2段で、後段は ORB なしでテストできる
+- リポジトリ ID が既定の形（`IDL:スコープ名:1.0`）でないものは、`#pragma prefix`・`#pragma ID`・`#pragma version` で再現する
+- 再帰する型や相互に参照する interface には前方宣言を出す
+
+### 書き戻しで失われるもの
+
+| 失われるもの | 理由 |
+| --- | --- |
+| コメント | IFR に入らない |
+| `#include` の構成、ファイルの分け方 | IFR はスコープの木だけを持つ。出力は module 単位に分け直す |
+| アノテーション（`@key` など） | IFR に置き場がない |
+| マクロ、`#ifdef` | 前処理のあとの定義だけが入る |
+| 定数式（`const long N = M * 2;`） | 値だけが入る |
+| 型の書き方の一部 | 意味が同じなら区別しない（例：`typedef` を挟まない無名の `sequence` のメンバーは、そのまま無名で出す） |
+
+IDL → `-bifr` → 書き戻し → `-bifr` で、同じデータファイルになることをテストで確かめる（意味が保たれることの確認）。
+
+### 複数のホストの食い違い
+
+複数の SOURCE を読んだら、リポジトリ ID ごとに定義を比べる。
+
+- 同じ ID で構造が同じなら1つにまとめる
+- 同じ ID で構造が違えば**食い違い**として、ID、どの SOURCE どうしか、違っている箇所（メンバーの型、操作の引数など）を出し、0 以外で終了する。IDL は書かない
+- 同じスコープ名で ID が違うもの（版が `1.0` と `1.1` など）も、1つの IDL に並べられないので食い違いとして出す
+- 片方にしかない定義は食い違いではない。合わせて出す
+
+どちらかを優先して先に進むオプション（`--prefer SOURCE`）は、必要になってから足す。
+
+## テスト
+
+- **rustorb-idl**：`-bifr` の golden、書き戻しの往復、食い違いの検出
+- **rustorb-ifr**：データファイルの読み込みと検証、プロセス内で IIOP 越しに全インターフェースを読むテスト
+- **相互接続（#307）**：マトリクスにすでにいる ORB（omniORB C++、omniORBpy、JacORB）のクライアントで rustorb-ifr を読み、結果を `expected/` と比べる。それらのクライアントから rustorb のサーバーへ `_get_interface()` を呼ぶ。合わせた挙動は実測だけを根拠にする（既存 ORB のソースは読まない）
+
+## 進める順番
+
+| 順 | issue | 内容 | 場所 |
+| --- | --- | --- | --- |
+| 1 | [#302](https://github.com/rustorb/rustorb/issues/302) | この設計 | rustorb |
+| 2 | [#303](https://github.com/rustorb/rustorb/issues/303) | `-bifr` とデータファイルの形式 | rustorb-idl |
+| 3 | [#304](https://github.com/rustorb/rustorb/issues/304) | `rustorb-ifr` クレート（モデル、読み込み、サーバント、クライアント） | rustorb |
+| 4 | [#305](https://github.com/rustorb/rustorb/issues/305) | デーモンと初期参照 | rustorb |
+| 5 | [#306](https://github.com/rustorb/rustorb/issues/306) | コアの `_interface`・`get_interface`・`create_operation_list` | rustorb |
+| 6 | [#307](https://github.com/rustorb/rustorb/issues/307) | 他の ORB との相互接続テスト | rustorb |
+| 7 | [#308](https://github.com/rustorb/rustorb/issues/308) | Python の IFR スタブと `_get_interface` | rustorb |
+| 8 | [#309](https://github.com/rustorb/rustorb/issues/309) | `rustorb-ifr2idl`（書き戻し、統合、食い違いの検出） | rustorb-idl |
+| 9 | [#310](https://github.com/rustorb/rustorb/issues/310) | ほかの言語の `_get_interface` と IFR スタブ | rustorb、rustorb-idl |
+| 10 | [#311](https://github.com/rustorb/rustorb/issues/311) | リリース、ドキュメントサイト、複数ホストの例 | 各リポジトリ |
+
+2 と 3 は、データファイルの形式がこの文書で固まれば並行して進められる。8 は 7 の Python クライアントを使う。4 までで「IFR を立てて他の ORB のツールから読む」ことができ、8 までで最初の想定の使い方が通る。
+
+## 決めてほしいこと
+
+| | 提案 | ほかの案 |
+| --- | --- | --- |
+| データファイルの形式 | JSON（`*.ifr.json`） | CDR のバイナリ（小さいが、Python の生成器に CDR の書き込みが要り、人が読めない） |
+| デーモンの既定のポート | 既定を持たず、`-start PORT` で必ず指定する（IFR には決まったポートがない） | rustorb で1つ決める（各ホストで同じ番号になり、統合する側が楽になる） |
+| 書き込みの操作の答え | `NO_IMPLEMENT` | `NO_PERMISSION`（「読み取り専用」の意味は近いが、将来書き込みを実装したときに意味が変わる） |
+| ほかの言語（#310）の範囲 | Rust と Python を先に作り、残りは需要を見て決める | 全部の言語を最初からそろえる |
+
+## リスク
+
+- IFR の IDL は `module CORBA` の中にあり、rustorb-idl の `-brust`・`-bpython` がそのまま通るかは試していない。通らない箇所は生成器で直すか、idl_parser の側に報告する
+- 他の ORB の IFR クライアントが、仕様にない前提（特定のオブジェクトキーや、`Ext*` でない型）を置いているかもしれない。#307 で実測して合わせる
+- 定義の数だけオブジェクト参照ができるが、サーバントは要求のたびに引くだけなので、メモリは定義の木の大きさで決まる
+
+## 参考
+
+- CORBA 3.4 Part 1（Interfaces）14 章 The Interface Repository、14.8 IDL for Interface Repository
+- CORBA 3.3 の機械可読な IDL：`CORBA_InterfaceRepository.idl`（ptc/12-01-13）
+- [corba-compliance.md](corba-compliance.md)、[orb-operations.md](orb-operations.md)、[dii-dsi.md](dii-dsi.md)、[rust-mapping.md](rust-mapping.md)
