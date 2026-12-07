@@ -20,6 +20,9 @@ break the API).
   types of the operation tables of `rustorb-idl -bcsharp -Wboperations`
   (`Rustorb.Operation`, `Rustorb.Parameter`, `Rustorb.OperationException`)
   (#286).
+- rustorb-idl 0.9.0 (`tools/rustorb-idl.txt`), with `-bcsharp
+  -Wboperations`; the .NET tests generate their code with it and call the
+  operation tables through CDR bytes (#286).
 - Classic C++: `resolve_initial_references("omniINSPOA")`, the POA
   OpenRTM-aist activates its manager and RTCs in so that
   `corbaloc::host:port/<id>` reaches them (over

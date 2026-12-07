@@ -175,6 +175,7 @@ OpenRTM-aist の .NET 版（[openrtm-ruby-dotnet.md](openrtm-ruby-dotnet.md)）�
 ## テスト
 
 - `dotnet/tests/Rustorb.Tests`（`dotnet test dotnet/tests/Rustorb.Tests`。cargo で `librustorb_ffi` を、`rustorb-idl -bcsharp` でテスト用 IDL のコードを作る）
+  - `OperationTableTests`：`-Wboperations` の `EchoHelper.operations()` の記述（モード、TypeCode、例外、属性、oneway）と、CDR のバイト列を通した `Invoke`（in / inout / out、属性、ユーザー例外の読み書き）。テスト用 IDL はすべて `-Wboperations` で生成する
   - `CdrTests`：`Rustorb.Cdr` のバイト列の形（両方のバイト順）、往復、いくつかの値、any、足りないバイト列
   - `EchoTests`：相互接続の `InteropTest.idl` の全操作（基本型、構造体、union、配列、列、パラメーターの向き、ユーザー例外とシステム例外、属性、oneway、参照、コールバック、Any）を、文字列化した参照を通して同じプロセスで呼ぶ
   - `DynAnyTests`：`AnyTest.idl` の型での DynAny（構造体、union、列、enum、例外、同一性）
