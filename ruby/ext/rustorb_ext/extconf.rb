@@ -25,9 +25,18 @@ end
 $INCFLAGS << " -I#{inc}"
 $CFLAGS << " -std=c99 -Wall -Wextra -Wno-unused-parameter -D_POSIX_C_SOURCE=200809L"
 $LOCAL_LIBS << " #{lib}"
+# Only Init_rustorb_ext is exported: the rorb_* functions and the Rust
+# runtime of the static librustorb_ffi stay inside the extension, so they
+# never bind to (or are bound by) another copy in the same process, such as
+# the librustorb_ffi of a C++ library built on rustorb (librtmc over an
+# OpenRTM-aist built with rustorb, docs/openrtm-ruby-dotnet.md).
 if RUBY_PLATFORM =~ /darwin/
   $LDFLAGS << " -framework CoreFoundation -framework Security"
+  $DLDFLAGS << " -Wl,-exported_symbol,_Init_rustorb_ext"
 else
   $LIBS << " -lpthread -ldl -lm"
+  map = File.expand_path("rustorb_ext.map")
+  File.write(map, "{ global: Init_rustorb_ext; local: *; };\n")
+  $DLDFLAGS << " -Wl,--version-script=#{map}"
 end
 create_makefile("rustorb/rustorb_ext")
