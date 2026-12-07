@@ -20,7 +20,7 @@ rustorb が CORBA 3.x と関連仕様のどこまでに対応しているかを�
 | IOR、`corbaloc:`、`corbaname:` | ✅ | | |
 | コードセットのネゴシエーション | 🟡 | ネゴシエーションはするが、ネイティブのコードセット（char / wchar）は固定 | |
 | `CORBA::ORB` / `CORBA::Object` の操作 | ✅ | `register_initial_reference`、`create_policy`、PolicyManager / PolicyCurrent、`validate_connection` など | [orb-operations.md](orb-operations.md) |
-| Interface Repository、`_interface` / `get_interface`、`create_operation_list` | ❌ | `_interface` は `INTF_REPOS` | |
+| Interface Repository、`_interface` / `get_interface`、`create_operation_list` | ❌ | `_interface` は `INTF_REPOS`。読み取り専用の IFR を計画中（[#301](https://github.com/rustorb/rustorb/issues/301)） | [interface-repository.md](interface-repository.md) |
 | `CORBA::Context`、IDL の `context` 句 | ❌ | DII / DSI でも `NO_IMPLEMENT`。生成器はすべての backend でエラーにする | [rust-mapping.md](rust-mapping.md) |
 | `Object::get_domain_managers` | ❌ | ドメインの仕組みがない | [orb-operations.md](orb-operations.md) |
 
