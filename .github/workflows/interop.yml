@@ -3,7 +3,11 @@ name: Interop
 on:
   push:
     branches: [main]
+  # A pull request that only changes the docs does not run the matrix.
   pull_request:
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
   workflow_dispatch:
 
 permissions:
@@ -15,10 +19,28 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # The steps are split into shards that run as parallel jobs, each on its
+  # own runner with its own build of the implementations; every step runs in
+  # exactly one shard (its `if:`), so together they run what one job ran
+  # before. The shards are balanced by the step times of the single job
+  # (about 5-6 minutes of steps each, after about 4 minutes of setup and
+  # build).
   omniorb:
-    name: omniORB / omniORBpy / JacORB matrix
+    name: omniORB / omniORBpy / JacORB matrix (${{ matrix.shard }})
     runs-on: ubuntu-latest
-    timeout-minutes: 80
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        shard:
+          - basic
+          - transport
+          - any-value
+          - more-suites
+          - dii
+          - naming-load
+          - probes
+          - openrtm-ami
     env:
       # run-matrix.sh runs this many client / server pairs at a time.
       INTEROP_JOBS: "4"
@@ -31,7 +53,10 @@ jobs:
       # its native module) are built on the runner and mounted into the
       # containers.
       - uses: dtolnay/rust-toolchain@stable
+      # The shards share one cache; one of them saves it.
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ matrix.shard == 'basic' }}
 
       # rustorb-idl (pinned in tools/rustorb-idl.txt) runs on the runner and
       # generates the stubs of the rustorb clients and servers and the code
@@ -65,67 +90,98 @@ jobs:
           tags: rustorb-interop-omniorb:latest
           load: true
           cache-from: type=gha,scope=interop-omniorb
-          cache-to: type=gha,scope=interop-omniorb,mode=max
+          # One shard writes the cache back; the others only read it.
+          cache-to: ${{ matrix.shard == 'basic' && 'type=gha,scope=interop-omniorb,mode=max' || '' }}
 
 
       # Every rustorb client and server once; the scripts below would build
-      # them again each time without INTEROP_PREBUILT.
+      # them again each time without INTEROP_PREBUILT. The Rust crates are
+      # built first, one cargo at a time (they share target/), then the
+      # implementations in parallel, each into its own directory, with its
+      # output printed when all are done.
       - name: Build the rustorb implementations
         run: |
-          interop/impls/rustorbpy/build.sh
-          interop/impls/rustorbcpp/build.sh
-          interop/impls/rustorbjava/build.sh
-          IMAGE=rustorb-interop-omniorb:latest interop/impls/rustorbjava-portable/build.sh
-          interop/impls/rustorbcs/build.sh
-          interop/impls/rustorbc/build.sh
-          interop/impls/rustorbcxx/build.sh
-          IMAGE=rustorb-interop-omniorb:latest interop/impls/rustorbrb/build.sh
+          PYO3_BUILD_EXTENSION_MODULE=1 cargo build --release --locked -p rustorb-python
+          cargo build --release --locked -p rustorb-ffi
+          cargo build --release --locked -p rustorb-interop
+          impls="rustorbpy rustorbcpp rustorbjava rustorbjava-portable rustorbcs rustorbc rustorbcxx rustorbrb"
+          for impl in $impls; do
+            (
+              status=0
+              IMAGE=rustorb-interop-omniorb:latest "interop/impls/$impl/build.sh" \
+                > "$RUNNER_TEMP/build-$impl.log" 2>&1 || status=$?
+              echo "$status" > "$RUNNER_TEMP/build-$impl.status"
+            ) &
+          done
+          wait
+          failed=0
+          for impl in $impls; do
+            echo "::group::$impl"
+            cat "$RUNNER_TEMP/build-$impl.log"
+            echo "::endgroup::"
+            if [ "$(cat "$RUNNER_TEMP/build-$impl.status")" != 0 ]; then
+              echo "::error::interop/impls/$impl/build.sh failed"
+              failed=1
+            fi
+          done
+          [ "$failed" = 0 ]
           echo INTEROP_PREBUILT=1 >> "$GITHUB_ENV"
 
       - name: Run the client / server matrix
+        if: matrix.shard == 'basic'
         run: interop/run-matrix.sh --capture
 
       # GIOP 1.1 has its own Fragment layout; the captures check it.
       - name: Run the matrix with GIOP 1.1 clients
+        if: matrix.shard == 'basic'
         run: interop/run-matrix.sh --capture --giop 1.1
 
       # rustorb sending GIOP 1.2 Fragments (#102), against every server and
       # client of the image; the large cases make many Fragments.
       - name: Run the matrix with rustorb sending Fragments
+        if: matrix.shard == 'transport'
         run: interop/run-matrix.sh --fragment 1024
 
       # SSLIOP (#78): TLS endpoints only, certificates required both ways,
       # between omniORB C++, omniORBpy and the rustorb implementations.
       - name: Run the matrix over TLS
+        if: matrix.shard == 'transport'
         run: interop/run-matrix.sh --ssl
 
       # giop:unix (#157): Unix socket endpoints only, between omniORB C++,
       # omniORBpy and the rustorb implementations (Rust, Python, C++ and
       # Java); JacORB has no giop:unix.
       - name: Run the matrix over Unix sockets
+        if: matrix.shard == 'transport'
         run: interop/run-matrix.sh --unix
 
       # The stage 2 suite (AnyTest.idl): Any and TypeCode values.
       - name: Run the Any / TypeCode matrix
+        if: matrix.shard == 'any-value'
         run: interop/run-matrix.sh --suite any
 
       - name: Run the Any / TypeCode matrix with GIOP 1.1 clients
+        if: matrix.shard == 'any-value'
         run: interop/run-matrix.sh --suite any --giop 1.1
 
       # The valuetype suite (ValueTest.idl).
       - name: Run the valuetype matrix
+        if: matrix.shard == 'any-value'
         run: interop/run-matrix.sh --suite value
 
       - name: Run the valuetype matrix with GIOP 1.1 clients
+        if: matrix.shard == 'any-value'
         run: interop/run-matrix.sh --suite value --giop 1.1
 
       # The custom valuetype suite (CustomTest.idl): rustorb and JacORB.
       - name: Run the custom valuetype matrix
+        if: matrix.shard == 'more-suites'
         run: interop/run-matrix.sh --suite custom
 
       # The abstract interface suite (AbstractTest.idl): every
       # implementation.
       - name: Run the abstract interface matrix
+        if: matrix.shard == 'more-suites'
         run: interop/run-matrix.sh --suite abstract
 
       # The Java client and server built from JacORB's generated stubs,
@@ -134,6 +190,7 @@ jobs:
       # The any suite is left out as for jacorb (its Helpers do not follow
       # AnyTest.idl); see docs/java-binding.md.
       - name: Run the matrix with JacORB-generated stubs on rustorb
+        if: matrix.shard == 'more-suites'
         run: |
           p=rustorbjava-portable
           pairs="$p:$p"
@@ -148,6 +205,7 @@ jobs:
       # Python server with every servant behind the DSI (#44), against every
       # implementation.
       - name: Run the matrix with the Python DII client and DSI server
+        if: matrix.shard == 'more-suites'
         run: |
           p=rustorbpy-dii
           pairs="$p:$p"
@@ -167,6 +225,7 @@ jobs:
       # made through the DII and the C++ server with their servants behind
       # the DSI (#155), against every implementation.
       - name: Run the matrix with the C++ DII client and DSI server
+        if: matrix.shard == 'dii'
         run: |
           p=rustorbcpp-dii
           pairs="$p:$p"
@@ -186,6 +245,7 @@ jobs:
       # made through the DII and the Java server with their servants behind
       # the DSI (#156), against every implementation.
       - name: Run the matrix with the Java DII client and DSI server
+        if: matrix.shard == 'dii'
         run: |
           p=rustorbjava-dii
           pairs="$p:$p"
@@ -205,6 +265,7 @@ jobs:
       # answering through PortableServer.DynamicImplementation, on the
       # basic suite (the one rustorbcs runs).
       - name: Run the matrix with the .NET DII client and DSI server
+        if: matrix.shard == 'more-suites'
         run: |
           p=rustorbcs-dii
           pairs="$p:$p"
@@ -218,6 +279,7 @@ jobs:
       # rustorb-idl -bcxx), the one OpenRTM-aist uses (docs/openrtm-cpp.md),
       # on the basic suite.
       - name: Run the matrix with the classic C++ client and server
+        if: matrix.shard == 'basic'
         run: |
           p=rustorbcxx
           pairs="$p:$p"
@@ -231,6 +293,7 @@ jobs:
       # answering through PortableServer_DynamicImpl (#187), on the basic
       # and any suites (the ones rustorbc runs).
       - name: Run the matrix with the C DII client and DSI server
+        if: matrix.shard == 'dii'
         run: |
           p=rustorbc-dii
           pairs="$p:$p"
@@ -249,6 +312,7 @@ jobs:
       # answering through PortableServer::DynamicImplementation (#188), on
       # the basic and any suites (the ones rustorbrb runs).
       - name: Run the matrix with the Ruby DII client and DSI server
+        if: matrix.shard == 'dii'
         run: |
           p=rustorbrb-dii
           pairs="$p:$p"
@@ -265,73 +329,90 @@ jobs:
 
       # omniORBpy and the rustorb clients (Rust, Python, C++, Java).
       - name: Run the naming service check
+        if: matrix.shard == 'naming-load'
         run: interop/run-naming-check.sh
 
       # The same check and matrix with the rustorb naming service in place
       # of omniNames, and a restart of it.
       - name: Run the naming service check against rustorb-names
+        if: matrix.shard == 'naming-load'
         run: interop/run-naming-check.sh --naming rustorb
 
       - name: Run the matrix with rustorb-names
+        if: matrix.shard == 'naming-load'
         run: interop/run-matrix.sh --naming rustorb
 
       - name: Send hand-built GIOP requests to each server
+        if: matrix.shard == 'probes'
         run: interop/run-wire-probe.sh
 
       - name: Probe the POA and thread model of each server
+        if: matrix.shard == 'probes'
         run: interop/run-poa-probe.sh
 
       - name: Probe the client call timeouts of omniORBpy and rustorbpy
+        if: matrix.shard == 'naming-load'
         run: interop/run-timeout-probe.sh
 
       - name: Close idle connections between rustorb, omniORB and JacORB
+        if: matrix.shard == 'transport'
         run: interop/run-idle-probe.sh
 
       - name: Call back over bidirectional GIOP between rustorb and omniORB
+        if: matrix.shard == 'transport'
         run: interop/run-bidir-probe.sh
 
       # Service contexts and IOR components through the interceptors of
       # rustorb (Rust, Python, C++, Java, .NET, C, Ruby), JacORB, omniORBpy and omniORB C++,
       # on GIOP 1.2, 1.1 and 1.0.
       - name: Probe Portable Interceptors between rustorb, omniORB and JacORB
+        if: matrix.shard == 'probes'
         run: interop/run-pi-probe.sh
 
       # Callback AMI (sendc_ and AMI_EchoHandler) from the rustorb Python,
       # C++, Java, .NET and C clients to omniORB C++, omniORBpy, JacORB and rustorb.
       - name: Probe callback AMI from rustorb to omniORB and JacORB
+        if: matrix.shard == 'openrtm-ami'
         run: interop/run-ami-probe.sh
 
       - name: Probe the remaining ORB operations of omniORBpy and rustorbpy
+        if: matrix.shard == 'naming-load'
         run: interop/run-orb-ops-probe.sh
 
       - name: Probe DynAny on omniORB C++ and rustorb (Rust, Python, C++, Java, .NET, C, Ruby)
+        if: matrix.shard == 'naming-load'
         run: interop/run-dynany-probe.sh
 
       - name: Compare the generated Python code with omniidl -bpython
+        if: matrix.shard == 'naming-load'
         run: interop/run-pymapping-check.sh
 
       # OpenRTM-aist-Python on rustorb through the omniORBpy compatibility
       # package, connected with RTCs on omniORBpy and OpenRTM-aist (C++), and
       # rtshell on rustorb and on omniORBpy.
       - name: Run OpenRTM-aist examples and rtshell
+        if: matrix.shard == 'openrtm-ami'
         run: interop/run-openrtm.sh
 
       - name: Run OpenRTM-aist examples and rtshell with rustorb-names
+        if: matrix.shard == 'openrtm-ami'
         run: interop/run-openrtm.sh --naming rustorb
 
       # Many threads, many connections and 1 MiB messages from rustorb and
       # omniORBpy clients against omniORB and rustorb servers; the rates go
       # to out/load.md (the long run is in soak.yml).
       - name: Put load on each server
+        if: matrix.shard == 'naming-load'
         run: interop/run-load.sh --seconds 2
 
       - name: Compare GIOP captures with the golden files
+        if: matrix.shard == 'basic'
         run: interop/scripts/golden-compare --all interop/out interop/golden
 
       - name: Upload logs and captures
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: interop-omniorb
+          name: interop-omniorb-${{ matrix.shard }}
           path: interop/out
           if-no-files-found: ignore
