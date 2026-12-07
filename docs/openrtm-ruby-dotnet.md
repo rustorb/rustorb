@@ -14,7 +14,7 @@ OpenRTM-aist の RT コンポーネント（RTC）を Ruby と .NET（C#）で�
 - **データポート**：型を消した `InPortBase` / `OutPortBase` の派生を C++ 側に作り、コネクタには CDR のバイト列を渡す（OpenRTM のコネクタはもともと `ByteDataStreamBase*` を受ける）。型と CDR の変換は Ruby / .NET の rustorb の生成コードが行う
 - **サービスポート**：C++ 側で標準の DSI（提供側）と DII（利用側）を使い、引数は `any` の並びの CDR で受け渡す。通信は C++ の ORB が行い、プロセスの中に ORB は1つ
 - **スレッド**：OpenRTM のスレッド（実行コンテキスト、ORB のアップコール、タイマー）から言語側を呼ぶ。Ruby は GVL を取れる専用のディスパッチャーのスレッドに渡し、.NET は関数ポインタでそのまま呼ぶ
-- **置き場所**：C API、Ruby、.NET を1つの新しいリポジトリ（案：`rustorb/openrtm-aist-bindings`）に置き、C ABI と両言語を一緒に版を上げる
+- **置き場所**：C API、Ruby、.NET をそれぞれ別のリポジトリに置く（案：`rustorb/openrtm-aist-c`、`rustorb/openrtm-aist-ruby`、`rustorb/openrtm-aist-dotnet`。2026-12-07、ysuga が決定）。C ABI に版を付け、言語側は対応する版の範囲を確かめる
 
 ## 2つの案の比較（決めたこと）
 
@@ -202,11 +202,12 @@ public sealed class ConsoleIn : DataFlowComponentBase
 
 | もの | 置き場所 | 配布 |
 | --- | --- | --- |
-| `librtmc`（C API、C++ で実装） | 新しいリポジトリ（案：`rustorb/openrtm-aist-bindings`）の `c/` | ソースと CMake。OpenRTM をインストールした環境でビルドする。Windows と Ubuntu の omniORB 版の OpenRTM 2.0 向けのビルド済みのものをリリースに付ける |
-| Ruby（gem `openrtm-aist`、C 拡張） | 同じリポジトリの `ruby/` | RubyGems。C 拡張は `librtmc` にリンクする（インストール済みを探すか、ビルド済みを同梱） |
-| .NET（`OpenRTM.Aist`） | 同じリポジトリの `dotnet/` | NuGet。`librtmc` は `runtimes/<rid>/native` に入れるか、インストール済みを探す |
+| `librtmc`（C API、C++ で実装） | `rustorb/openrtm-aist-c`（案） | ソースと CMake。OpenRTM をインストールした環境でビルドする。Windows と Ubuntu の omniORB 版の OpenRTM 2.0 向けのビルド済みのものをリリースに付ける |
+| Ruby（gem `openrtm-aist`、C 拡張） | `rustorb/openrtm-aist-ruby`（案） | RubyGems。C 拡張は `librtmc` にリンクする（インストール済みを探すか、ビルド済みを同梱） |
+| .NET（`OpenRTM.Aist`） | `rustorb/openrtm-aist-dotnet`（案） | NuGet。`librtmc` は `runtimes/<rid>/native` に入れるか、インストール済みを探す |
 
-- 1つのリポジトリにするのは、C ABI を変えるときに両言語を同じコミットで直せるようにするため
+- 3つのリポジトリに分ける（2026-12-07、ysuga が決定）。そのため C ABI に版を付ける：`rtmc_abi_version()` が `major.minor` を返し、ヘッダの `RTMC_ABI_MAJOR` / `RTMC_ABI_MINOR` と比べる。互換のない変更は major を上げ、関数や関数表の項目を足すだけなら minor を上げる（関数表は先頭の `size` で古い言語側とも動く）。言語側は読み込むときに確かめ、合わなければ分かるエラーにする
+- C ABI を変える PR は `openrtm-aist-c` に先に入れて版を出し、Ruby と .NET はそれぞれの PR で追う。CI では言語側が `openrtm-aist-c` の決めたタグ（またはコミット）を取ってビルドする
 - `librtmc` は OpenRTM（LGPL）にリンクする。ライセンスは OpenRTM と同じ LGPL-2.1-or-later を案とする（本家に入れる道を残す）。Ruby と .NET の部分は rustorb と同じ MIT OR Apache-2.0
 - ネイティブの OpenRTM と ORB はパッケージに入れない（ビルド済みの `librtmc` は特定の版の OpenRTM に結びつくので、対応する版を README に書く）
 
@@ -223,19 +224,19 @@ public sealed class ConsoleIn : DataFlowComponentBase
 | #285 | この設計（合意したら実装へ） | rustorb |
 | #286 | rustorb の Ruby / .NET：ORB なしで値と CDR を変換する公開 API（`Rustorb::Cdr.encode(type, value, little_endian:)` など）、`-bcsharp` の操作の表 | rustorb、rustorb-idl |
 | #287 | 従来型 C++ の DII / DSI（rustorb でビルドした OpenRTM でサービスポートを使うため） | rustorb |
-| #288 | `librtmc` の土台：マネージャ、ファクトリ、ライフサイクル、ログ、コンフィギュレーション、C の単体テスト | 新しいリポジトリ |
-| #289 | `librtmc` のデータポート | 新しいリポジトリ |
-| #290 | `librtmc` のサービスポート（DSI / DII の橋） | 新しいリポジトリ |
-| #291 | Ruby の gem（C 拡張とディスパッチャー、例） | 新しいリポジトリ |
-| #292 | .NET のパッケージ（例） | 新しいリポジトリ |
-| #293 | 相互接続のテスト（omniORB 版と rustorb 版の OpenRTM、C++・Python の RTC と） | 新しいリポジトリ |
-| #294 | リリース（RubyGems、NuGet、ビルド済みの `librtmc`）とドキュメントのサイト | 新しいリポジトリ、rustorb.github.io |
+| #288 | `librtmc` の土台：マネージャ、ファクトリ、ライフサイクル、ログ、コンフィギュレーション、ABI の版、C の単体テスト | openrtm-aist-c |
+| #289 | `librtmc` のデータポート | openrtm-aist-c |
+| #290 | `librtmc` のサービスポート（DSI / DII の橋） | openrtm-aist-c |
+| #291 | Ruby の gem（C 拡張とディスパッチャー、例） | openrtm-aist-ruby |
+| #292 | .NET のパッケージ（例） | openrtm-aist-dotnet |
+| #293 | 相互接続のテスト（omniORB 版と rustorb 版の OpenRTM、C++・Python の RTC と） | openrtm-aist-ruby、openrtm-aist-dotnet（各リポジトリの CI） |
+| #294 | リリース（RubyGems、NuGet、ビルド済みの `librtmc`）とドキュメントのサイト | 3つのリポジトリ、rustorb.github.io |
 
-#286 と #287 は rustorb の中なので、新しいリポジトリを作るのを待たずに始められる。
+#286 と #287 は rustorb の中なので、新しいリポジトリができるのを待たずに始められる。
 
 ## 決めること
 
-- **新しいリポジトリの名前**：案は `rustorb/openrtm-aist-bindings`（`c/`、`ruby/`、`dotnet/`）。ysuga が作る
+- **3つのリポジトリの名前**：案は `rustorb/openrtm-aist-c`、`rustorb/openrtm-aist-ruby`、`rustorb/openrtm-aist-dotnet`。ysuga が作る
 - **`librtmc` のライセンス**：案は LGPL-2.1-or-later（OpenRTM と同じ）
 - **パッケージの名前**：案は gem `openrtm-aist`、NuGet `OpenRTM.Aist`（どちらも空いているかを登録の前に確かめる）
 - **言語側の名前の流儀**：案は Ruby が `on_execute` / `add_in_port`、.NET が `OnExecute` / `AddInPort`（各言語の流儀。Python 版の `onExecute` には合わせない）
