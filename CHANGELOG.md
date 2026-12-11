@@ -7,6 +7,12 @@ break the API).
 
 ## [Unreleased]
 
+### Fixed
+
+- Classic C++: `PortableServer::string_to_ObjectId` and
+  `Sequence::length` no longer make GCC's `-Wstringop-overflow` warn at
+  `-O2`, which failed OpenRTM-aist's Release build (it uses `-Werror`).
+
 ## [0.9.0] - 2026-12-08
 
 For OpenRTM-aist: the classic C++ mapping (OpenRTM-aist builds on rustorb

@@ -23,10 +23,10 @@ typedef CORBA::SeqOut<ObjectId> ObjectId_out;
 
 inline ObjectId* string_to_ObjectId(const char* s) {
   size_t n = std::strlen(s);
-  ObjectId* id = new ObjectId(static_cast<CORBA::ULong>(n));
-  id->length(static_cast<CORBA::ULong>(n));
-  if (n) std::memcpy(id->get_buffer(), s, n);
-  return id;
+  const CORBA::ULong len = static_cast<CORBA::ULong>(n);
+  CORBA::Octet* buf = ObjectId::allocbuf(len);
+  if (n) std::memcpy(buf, s, n);
+  return new ObjectId(len, len, buf, true);
 }
 inline char* ObjectId_to_string(const ObjectId& id) {
   for (CORBA::ULong i = 0; i < id.length(); ++i) {
