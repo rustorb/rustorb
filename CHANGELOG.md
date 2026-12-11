@@ -7,6 +7,14 @@ break the API).
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-11
+
+### Fixed
+
+- Classic C++: `PortableServer::string_to_ObjectId` and
+  `Sequence::length` no longer make GCC's `-Wstringop-overflow` warn at
+  `-O2`, which failed OpenRTM-aist's Release build (it uses `-Werror`).
+
 ## [0.9.0] - 2026-12-08
 
 For OpenRTM-aist: the classic C++ mapping (OpenRTM-aist builds on rustorb
@@ -765,7 +773,8 @@ omniORBpy, and valuetypes in JacORB on Java 17).
   cycles; Java relies on the GC) (#85)
 - On Windows the read path of #66 / #67 falls back to the I/O task (#86)
 
-[Unreleased]: https://github.com/rustorb/rustorb/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/rustorb/rustorb/compare/v0.9.1...HEAD
+[0.9.1]: https://github.com/rustorb/rustorb/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/rustorb/rustorb/compare/v0.8.2...v0.9.0
 [0.8.2]: https://github.com/rustorb/rustorb/compare/v0.8.1...v0.8.2
 [0.8.1]: https://github.com/rustorb/rustorb/compare/v0.8.0...v0.8.1

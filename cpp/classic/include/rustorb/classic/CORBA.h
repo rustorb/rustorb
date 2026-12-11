@@ -628,7 +628,9 @@ template <typename T> class Sequence {
       max_ = n;
       release_ = true;
     } else {
-      for (ULong i = n; i < len_; ++i) buf_[i] = T();
+      // i < max_ always holds (len_ <= max_); it tells GCC so, whose
+      // -Wstringop-overflow otherwise warns at -O2.
+      for (ULong i = n; i < len_ && i < max_; ++i) buf_[i] = T();
     }
     len_ = n;
   }
