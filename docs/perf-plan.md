@@ -10,18 +10,18 @@ omniORB はバイナリとしてだけ使い、ソースは読まない（[clean
 
 実機（MacBook Pro、Apple M5 Max、[比較の環境](omniorb-comparison.md#環境実機)）での値。
 
-| 項目 | rustorb（今） | omniORB C++ | 目標 | 段 | Windows（36d91d5） | Linux（6c7d807） |
+| 項目 | rustorb（今） | omniORB C++ | 目標 | 段 | Windows（9a9cfed） | Linux（6c7d807） |
 | --- | ---: | ---: | ---: | --- | ---: | ---: |
-| ping 往復 p50 | 21.4 µs | 12.5 µs | 15 µs 以下 | 2・4 | 32.7 µs（omniORB C++ 20.6 µs） | 22.3 µs（16.2 µs） |
-| CPU / ping（クライアント・サーバー） | 12.5・12.2 µs | 4.1・4.3 µs | それぞれ 6 µs 以下 | 2・4 | 21.7・24.5 µs（9.7・13.4 µs） | 13.2・12.9 µs（9.2・9.5 µs） |
-| サーバーの oneway | 19.2 万回/s（CPU 17 µs） | 65.4 万回/s（2 µs） | 40 万回/s | 3 | 17.0 万回/s（CPU 10.7 µs）（16.3 万回/s、3.1 µs） | 18.3 万回/s（CPU 4.7 µs）（34.1 万回/s、4.9 µs）。omniORB C++ のクライアントから 25.7 万回/s |
-| 一つの参照を 4 スレッドから | 9.4 万回/s | 20.5 万回/s | 18 万回/s | 5 | 9.2 万回/s（14.4 万回/s） | 11.8 万回/s（16.2 万回/s） |
-| 同一プロセスの ping | 1.29 µs | 0.04 µs | 0.3 µs（core）、0.1 µs（生成コード） | 6・7 | 0.55 µs（0.06 µs） | 0.68 µs（0.06 µs） |
-| クライアントの 1 MiB 受信（`get`、omniORBpy のサーバー） | 7.7 GB/s | 11.8 GB/s | 10 GB/s | 8 | 2.0 GB/s（rustorb のサーバー。omniORBpy のサーバーから 1.5 GB/s、omniORB C++ のクライアントは 1.0 GB/s） | 4.4 GB/s（rustorb のサーバーから 5.2 GB/s。omniORB C++ のクライアントは omniORBpy のサーバーから 5.4 GB/s） |
+| ping 往復 p50 | 21.4 µs | 12.5 µs | 15 µs 以下 | 2・4 | 20.6 µs（omniORB C++ 20.0 µs） | 22.3 µs（16.2 µs） |
+| CPU / ping（クライアント・サーバー） | 12.5・12.2 µs | 4.1・4.3 µs | それぞれ 6 µs 以下 | 2・4 | 11.8・12.4 µs（12.4・12.4 µs） | 13.2・12.9 µs（9.2・9.5 µs） |
+| サーバーの oneway | 19.2 万回/s（CPU 17 µs） | 65.4 万回/s（2 µs） | 40 万回/s | 3 | 21.2 万回/s（CPU 3.7 µs）（22.0 万回/s、2.9 µs） | 18.3 万回/s（CPU 4.7 µs）（34.1 万回/s、4.9 µs）。omniORB C++ のクライアントから 25.7 万回/s |
+| 一つの参照を 4 スレッドから | 9.4 万回/s | 20.5 万回/s | 18 万回/s | 5 | 16.9 万回/s（17.6 万回/s） | 11.8 万回/s（16.2 万回/s） |
+| 同一プロセスの ping | 1.29 µs | 0.04 µs | 0.3 µs（core）、0.1 µs（生成コード） | 6・7 | 0.17 µs（0.07 µs） | 0.68 µs（0.06 µs） |
+| クライアントの 1 MiB 受信（`get`、omniORBpy のサーバー） | 7.7 GB/s | 11.8 GB/s | 10 GB/s | 8 | 2.1 GB/s（rustorb のサーバー。omniORBpy のサーバーから 1.2 GB/s、omniORB C++ のクライアントは 0.48 GB/s。この項目は実行ごとのぶれが大きい） | 4.4 GB/s（rustorb のサーバーから 5.2 GB/s。omniORB C++ のクライアントは omniORBpy のサーバーから 5.4 GB/s） |
 
 rustorb が速いところ（起動、最初の呼び出し、起動時のメモリ、大きなデータの echo）は落とさない。各段の PR で前後を測る。
 
-Windows の列は、段 2〜9 の後の main（36d91d5）を Windows の実機（AMD Ryzen 7 260、Windows 11）で測った値（#227、[omniorb-comparison.md](omniorb-comparison.md#windows-での結果amd-ryzen-7-26036d91d5)）。括弧の中は同じマシンの omniORB 4.3.4（C++ どうし）。#231（PR #232）の後は、ping 22.4 µs、CPU / ping 13.0・13.7 µs、4 スレッド 12.6 万回/s（[read-ownership.md](read-ownership.md#windows231)）。目標は Mac の値なので、そのまま比べるものではない。段 2 の経路は Windows には入れていない。omniORB との比は小さな呼び出しで 1.6 倍、CPU で 2 倍前後とほかのマシンと同じ。oneway と大きなデータは omniORB も Windows で遅く（大きなデータは rustorb の方が速い）、Windows で rustorb だけが悪いのは最初の呼び出し（1.7 ms、omniORB 0.6 ms）
+Windows の列は、速度の改善（#230・#232・#234〜#255・#210）がすべて入った main（9a9cfed、0.9.1）を Windows の実機（AMD Ryzen 7 260、Windows 11）で測った値（#227、[omniorb-comparison.md](omniorb-comparison.md#速度の改善の後windows9a9cfed)）。括弧の中は同じマシンの omniORB 4.3.4（C++ どうし）。目標は Mac の値なので、そのまま比べるものではない。段 2〜9 の後（36d91d5）は ping 32.7 µs、CPU / ping 21.7・24.5 µs、4 スレッド 9.2 万回/s、最初の呼び出し 1.7 ms で、omniORB との比は小さな呼び出しで 1.6 倍、CPU で 2 倍前後だった（[omniorb-comparison.md](omniorb-comparison.md#windows-での結果amd-ryzen-7-26036d91d5)）。9a9cfed では ping・CPU・4 スレッド・最初の呼び出し（0.58 ms、omniORB 0.67 ms）が omniORB C++ とほぼ並んだ。oneway と大きなデータは omniORB も Windows で遅く、このマシンでは実行ごとのぶれも大きい
 
 Linux の列は、#230・#232 の後の main（6c7d807）を Linux の実機（Intel Core i7-8700K、Ubuntu 26.04、仮想マシンではない）で測った値（#226、[omniorb-comparison.md](omniorb-comparison.md#linux-の実機での結果intel-core-i7-8700k6c7d807)）。括弧の中は同じマシンの omniORB 4.3.4（C++ どうし）。目標は Mac の値で、マシンが 2017 年の世代なので絶対値はそのまま比べない。omniORB との比は ping・CPU・4 スレッドで 1.4 倍と Mac（CPU 2.3 倍）・Windows より小さく、クライアントのコンテキストスイッチも ping 1 回に 1.0 回（Mac 2 回）。1 MiB の `get` も omniORB とほぼ並ぶ。Mac で届かなかった ping・CPU・`get` の差の多くは macOS の経路によるもので、残りは 1 回あたりの CPU（全体の仕事）と見た。項目ごとの次の手は [omniorb-comparison.md の「届かなかった目標の次の手」](omniorb-comparison.md#届かなかった目標の次の手226)
 
