@@ -7,6 +7,17 @@ break the API).
 
 ## [Unreleased]
 
+### Added
+
+- `rustorb-ifr`: a read-only Interface Repository. `Model` reads and merges
+  IFR data files (`*.ifr.json` of `rustorb-idl -bifr`; the same repository
+  id defined differently in two files is an error that names both), and
+  `InterfaceRepository::start(orb, model)` serves every definition with
+  the standard IFR interfaces (`Repository`, `ModuleDef`, `ExtInterfaceDef`,
+  `ExtValueDef`, the types without a name...) at
+  `corbaloc::host:port/InterfaceRepository`. Writes raise `NO_IMPLEMENT`.
+  The typed client stubs are in `rustorb_ifr::client` (#304).
+
 ## [0.9.1] - 2026-12-11
 
 ### Fixed

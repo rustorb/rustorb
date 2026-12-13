@@ -140,7 +140,7 @@ cmake -S cpp -B build/cpp && cmake --build build/cpp && ctest --test-dir build/c
 mvn -f java/pom.xml verify                # Java 22 or later
 ```
 
-The Rust code generated from IDL that is checked in (`rustorb-naming`,
+The Rust code generated from IDL that is checked in (`rustorb-naming`, `rustorb-ifr`,
 `interop/impls/rustorb`, the mapping tests in `tests/mapping`) is regenerated with
 `tools/generate-rust.sh` when the IDL or the generator
 changes; CI checks it. Fuzzing needs nightly and cargo-fuzz:

@@ -6,6 +6,7 @@ members = [
     "crates/rustorb-giop",
     "crates/rustorb-core",
     "crates/rustorb-naming",
+    "crates/rustorb-ifr",
     "crates/rustorb-ffi",
     "crates/rustorb-python",
     "interop/impls/rustorb",
