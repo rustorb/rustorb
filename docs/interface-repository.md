@@ -83,7 +83,7 @@ OpenRTM では、RTC のポートがデータ型やサービスインターフ�
 
 - `#include` した IDL の定義も同じファイルに入れる（1つのファイルで閉じる。`-brust` と同じ考え方）。参照先が必ず解決できるので、IFR はファイル単位で検証できる
 - 定義は宣言の順に並べる。IFR の `contents` はこの順で返し、書き戻しも同じ順で出す
-- 各定義は、種類・名前・リポジトリ ID・版・定義元の IDL ファイル名を持つ。ファイル名は食い違いを報告するときに使う
+- 各定義は、種類・名前・リポジトリ ID・版を持つ。module の直下（と module の外）の定義は、定義元の IDL ファイル名も持つ。ファイル名は食い違いを報告するときに使う
 - 型の参照は、名前のある型ならリポジトリ ID、名前のない型（`sequence<long>`、`string<8>`、配列、`fixed`）はその場に構造を書く
 - 定数の値は、型に応じた JSON の値で持つ（`long long` と `fixed` は文字列）。式は残らない
 - 形式の版（`"rustorb_ifr": 1`）を先頭に持つ。読む側は知らない版を拒否する
@@ -91,17 +91,18 @@ OpenRTM では、RTC のポートがデータ型やサービスインターフ�
 ```json
 {
   "rustorb_ifr": 1,
-  "generator": "rustorb-idl 0.10.0",
+  "generator": "rustorb-idl",
   "source": "BasicDataType.idl",
   "definitions": [
     { "kind": "module", "name": "RTC", "id": "IDL:RTC:1.0", "version": "1.0",
-      "file": "BasicDataType.idl",
       "contents": [
         { "kind": "struct", "name": "Time", "id": "IDL:RTC/Time:1.0", "version": "1.0",
+          "file": "BasicDataType.idl",
           "members": [
             { "name": "sec",  "type": { "kind": "ulong" } },
             { "name": "nsec", "type": { "kind": "ulong" } } ] },
         { "kind": "struct", "name": "TimedLong", "id": "IDL:RTC/TimedLong:1.0", "version": "1.0",
+          "file": "BasicDataType.idl",
           "members": [
             { "name": "tm",   "type": { "ref": "IDL:RTC/Time:1.0" } },
             { "name": "data", "type": { "kind": "long" } } ] }
@@ -110,7 +111,79 @@ OpenRTM では、RTC のポートがデータ型やサービスインターフ�
 }
 ```
 
-細かい項目（interface の `bases`・`operations`・`attributes`、union の `discriminator` と `labels`、valuetype の `base`・`supports`・`members`・`factories` など）は #303 で決め、この節に書き足す。
+### 形式の詳細（版 1）
+
+[#303](https://github.com/rustorb/rustorb/issues/303) で決めた。rustorb-idl の `-bifr`（`python/rustorb_idl/ifr_backend.py`）が書き、`rustorb-ifr` が読む。例の全体は rustorb-idl の `tests/golden/ifr/`（`tests/idl/IfrMapping.idl` から作ったもの）にある。
+
+**最上位**
+
+| キー | 値 |
+| --- | --- |
+| `rustorb_ifr` | 形式の版。今は `1` |
+| `generator` | 書いたもの（`"rustorb-idl"`）。版の番号は入れない（リリースのたびに出力が変わらないように） |
+| `source` | rustorb-idl に渡した IDL ファイルの名前 |
+| `definitions` | module の外にある定義（module を含む）。宣言の順 |
+
+**定義に共通のキー**
+
+| キー | 値 |
+| --- | --- |
+| `kind` | 種類。IFR の `DefinitionKind` から `dk_` を除いて小文字にしたもの（下の表） |
+| `name` | IDL の名前 |
+| `id` | リポジトリ ID（`#pragma prefix`・`#pragma ID`・`#pragma version` を反映したもの） |
+| `version` | 版。`IDL:` 形式の ID なら最後の `:` の後ろ、それ以外の形式なら `"1.0"` |
+| `file` | 定義元の IDL ファイル名（パスを除いたもの）。module の直下と module の外の定義だけが持ち、その中に入れ子になった定義は外側と同じファイル。module は複数のファイルで開き直せるので持たない |
+| `contents` | 中に定義されたもの。宣言の順。module・interface・valuetype は必ず持ち、struct・union・exception は中に型を定義したときだけ持つ（ないときは空とみなす） |
+
+module は開き直しても1つにまとめる（`#include` した側のファイルで開き直した module も同じ）。前方宣言はそれだけの定義を作らない。前方宣言だけで本体のない型はエラーにする（IFR がその型を説明できないため）。
+
+**種類ごとのキー**
+
+| `kind` | IFR | 追加のキー |
+| --- | --- | --- |
+| `module` | `ModuleDef` | `contents` |
+| `constant` | `ConstantDef` | `type`、`value`（下の「値」） |
+| `struct` | `StructDef` | `members`：`[{name, type}]` |
+| `exception` | `ExceptionDef` | `members`：`[{name, type}]` |
+| `union` | `UnionDef` | `discriminator`（型）、`members`：`[{name, type, labels, default?}]` |
+| `enum` | `EnumDef` | `members`：列挙子の名前の配列 |
+| `alias` | `AliasDef`（typedef） | `type` |
+| `native` | `NativeDef` | なし |
+| `interface`、`abstract_interface`、`local_interface` | `InterfaceDef` とその Ext 版、`AbstractInterfaceDef`、`LocalInterfaceDef` | `bases`：直接の基底の ID の配列、`contents` |
+| `operation` | `OperationDef` | `result`（型）、`mode`（`"normal"` か `"oneway"`）、`params`：`[{name, type, mode}]`（`mode` は `"in"`・`"out"`・`"inout"`）、`exceptions`：ID の配列、`contexts`：文字列の配列 |
+| `attribute` | `AttributeDef`（`ExtAttributeDef`） | `type`、`mode`（`"normal"` か `"readonly"`）、`get_exceptions`・`put_exceptions`：ID の配列（`getraises`・`setraises`、readonly の `raises` は `get_exceptions`） |
+| `value` | `ValueDef`（`ExtValueDef`） | `abstract`・`custom`・`truncatable`（真偽値）、`base`（具象の基底の ID か `null`）、`abstract_bases`（抽象の基底の ID の配列）、`supports`（interface の ID の配列）、`initializers`：`[{name, params: [{name, type}], exceptions}]`、`contents` |
+| `value_member` | `ValueMemberDef` | `type`、`access`（`"public"` か `"private"`）。valuetype の `contents` にだけ現れる。ID は valuetype の ID の名前の後ろに `/メンバー名` を足し、版を `1.0` にしたもの |
+| `value_box` | `ValueBoxDef` | `type` |
+
+interface の `contents` には、operation・attribute と、中で定義した型・定数・例外が宣言の順に混ざって入る（IFR の `contents` と同じ）。valuetype の `contents` には、それに加えて `value_member` が入る。initializer（`factory`）は IFR で `Contained` ではないので `initializers` に分ける。
+
+union の `labels` は、その member の `case` のラベルの値の配列。`default:` の member は `"default": true` を持ち（ほかの member は持たない）、`default:` だけなら `labels` は空。IFR の `UnionMember` はラベル1つにつき1つなので、読む側は `labels` を展開し、`default` はラベルを octet の 0 として足す。
+
+**型**
+
+| 型 | JSON |
+| --- | --- |
+| 名前のある型（typedef、struct、union、enum、exception、interface、valuetype、value box、native） | `{"ref": "IDL:..."}`。同じファイルの中の定義の ID を指す |
+| 基本型 | `{"kind": K}`。K は IFR の `PrimitiveKind` から `pk_` を除いたもの：`void`、`short`、`long`、`ushort`、`ulong`、`longlong`、`ulonglong`、`float`、`double`、`longdouble`、`boolean`、`char`、`wchar`、`octet`、`any`、`objref`（`Object`）、`TypeCode`、`Principal`、`value_base`（`ValueBase`） |
+| `string`、`wstring` | 上限なしは `{"kind": "string"}`（`PrimitiveDef`）、上限ありは `{"kind": "string", "bound": 8}`（`StringDef`）。`wstring` も同じ |
+| `sequence` | `{"kind": "sequence", "bound": N, "element": 型}`。上限なしは `bound` が 0 |
+| 配列 | `{"kind": "array", "length": N, "element": 型}`。多次元の配列は、外側の次元から入れ子にする（`long m[2][3]` は長さ 2 の配列で、要素が長さ 3 の配列） |
+| `fixed` | `{"kind": "fixed", "digits": D, "scale": S}` |
+
+**値**（定数の `value` と union のラベル）は、typedef をたどった後の型で決める。
+
+| 型 | JSON |
+| --- | --- |
+| `short`・`long`・`unsigned short`・`unsigned long`・`octet` | 数 |
+| `long long`・`unsigned long long` | 10 進の文字列（JSON の数は倍精度に丸められることがあるため） |
+| `float`・`double`・`long double` | 数。NaN と無限大は文字列 `"NaN"`・`"Infinity"`・`"-Infinity"` |
+| `boolean` | `true` / `false` |
+| `char`・`wchar`・`string`・`wstring` | 文字列 |
+| `fixed` | 10 進の文字列（`"12.50"`）。型の `digits`・`scale` は書かれた値の桁数 |
+| enum | 列挙子の名前 |
+
+**エラーにするもの**：IFR に置き場のないもの（`bitmask`、`bitset`、`int8`、`map`、struct の継承）、本体のない前方宣言、GIOP で表せないアノテーション（`@optional` など、ほかの backend と同じ）。それ以外のアノテーション（`@key` など）は捨てる。`-Wbami` は使えない。
 
 ### 複数のファイルを読むとき
 
