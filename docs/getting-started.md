@@ -276,6 +276,30 @@ examples/run-all.sh                        # needs cargo, cmake, a C++ compiler,
 EXAMPLES="rust python" examples/run-all.sh
 ```
 
+## The Interface Repository (optional)
+
+`rustorb-ifr` serves the definitions of your IDL, read-only, to any CORBA
+tool that reads an Interface Repository (CORBA 3.4 Part 1, chapter 14).
+`rustorb-idl -bifr` writes them as data files:
+
+```sh
+cargo install rustorb-ifr            # rustorb-ifr, the Interface Repository
+rustorb-idl -bifr -C ifr Echo.idl    # writes ifr/Echo.ifr.json
+rustorb-ifr -load-dir ifr            # or -load ifr/Echo.ifr.json; listens on 12809
+rustorb-ifr -start 20000 -load-dir ifr   # on another port
+```
+
+The repository is `corbaloc::localhost:12809/InterfaceRepository`, and
+programs find it with the standard initial reference:
+
+```sh
+-ORBInitRef InterfaceRepository=corbaloc::localhost:12809/InterfaceRepository
+```
+
+The data files are all its state: to change the definitions, change the
+files and start it again. Operations that would change the repository
+raise `NO_IMPLEMENT`. See [interface-repository.md](interface-repository.md).
+
 ## ORB options
 
 Every binding takes the same `-ORB...` options (from the command line, or

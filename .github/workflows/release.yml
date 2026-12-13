@@ -182,9 +182,10 @@ jobs:
           path: dist/*
 
   # librustorb_ffi (static and shared), the C++ headers, the CMake package
-  # and the rustorb-names naming service, per platform. The Java binding
-  # loads the shared library. rustorb-names also goes into an archive of
-  # its own, for those who want only the naming service.
+  # the rustorb-names naming service and the rustorb-ifr Interface
+  # Repository, per platform. The Java binding loads the shared library.
+  # rustorb-names and rustorb-ifr also go into archives of their own, for
+  # those who want only the daemon.
   native:
     needs: version
     strategy:
@@ -201,6 +202,7 @@ jobs:
     env:
       ARCHIVE: rustorb-native-${{ needs.version.outputs.version }}-${{ matrix.name }}
       NAMES: rustorb-names-${{ needs.version.outputs.version }}-${{ matrix.name }}
+      IFR: rustorb-ifr-${{ needs.version.outputs.version }}-${{ matrix.name }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -210,24 +212,27 @@ jobs:
       - run: cmake -S cpp -B build/cpp -DRUSTORB_BUILD_TESTS=OFF -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build build/cpp --config Release
       - run: cmake --install build/cpp --config Release --prefix "dist/${{ env.ARCHIVE }}"
-      - run: cargo build --release --locked -p rustorb-naming --bin rustorb-names
-      - name: Add the shared library, rustorb-names and the licenses
+      - run: cargo build --release --locked -p rustorb-naming --bin rustorb-names -p rustorb-ifr --bin rustorb-ifr
+      - name: Add the shared library, rustorb-names, rustorb-ifr and the licenses
         shell: bash
         run: |
           d="dist/$ARCHIVE"
           n="dist/$NAMES"
-          mkdir -p "$d/bin" "$n"
+          i="dist/$IFR"
+          mkdir -p "$d/bin" "$n" "$i"
           case "$RUNNER_OS" in
             Linux) cp target/release/librustorb_ffi.so "$d/lib/" ;;
             macOS) cp target/release/librustorb_ffi.dylib "$d/lib/" ;;
             Windows) cp target/release/rustorb_ffi.dll "$d/bin/" ;;
           esac
-          exe=rustorb-names
-          if [[ "$RUNNER_OS" == Windows ]]; then exe=rustorb-names.exe; fi
-          cp "target/release/$exe" "$d/bin/"
-          cp "target/release/$exe" "$n/"
+          ext=
+          if [[ "$RUNNER_OS" == Windows ]]; then ext=.exe; fi
+          cp "target/release/rustorb-names$ext" "target/release/rustorb-ifr$ext" "$d/bin/"
+          cp "target/release/rustorb-names$ext" "$n/"
+          cp "target/release/rustorb-ifr$ext" "$i/"
           cp LICENSE-MIT LICENSE-APACHE "$d/"
           cp LICENSE-MIT LICENSE-APACHE "$n/"
+          cp LICENSE-MIT LICENSE-APACHE "$i/"
       - name: Check that rustorb-names starts
         shell: bash
         run: |
@@ -237,6 +242,15 @@ jobs:
           kill $pid || true
           cat names.log
           grep -q "listening as corbaloc::.*:28090/NameService" names.log
+      - name: Check that rustorb-ifr starts
+        shell: bash
+        run: |
+          "dist/$IFR/rustorb-ifr" -start 28091 -load-dir crates/rustorb-ifr/tests/data > ifr.log 2>&1 &
+          pid=$!
+          for _ in $(seq 100); do grep -q "repository is" ifr.log && break; sleep 0.1; done
+          kill $pid || true
+          cat ifr.log
+          grep -q "listening as corbaloc::.*:28091/InterfaceRepository" ifr.log
       - name: Build an application against the installed package
         shell: bash
         run: |
@@ -248,7 +262,7 @@ jobs:
         shell: bash
         run: |
           cd dist
-          for a in "$ARCHIVE" "$NAMES"; do
+          for a in "$ARCHIVE" "$NAMES" "$IFR"; do
             if [[ "$RUNNER_OS" == Windows ]]; then 7z a "$a.zip" "$a"; else tar czf "$a.tar.gz" "$a"; fi
           done
       - uses: actions/upload-artifact@v4
@@ -261,6 +275,8 @@ jobs:
             dist/${{ env.ARCHIVE }}.zip
             dist/${{ env.NAMES }}.tar.gz
             dist/${{ env.NAMES }}.zip
+            dist/${{ env.IFR }}.tar.gz
+            dist/${{ env.IFR }}.zip
           if-no-files-found: error
 
   java:
@@ -484,7 +500,7 @@ jobs:
           fi
           # cargo publish waits until each crate is in the index before the
           # next one, which depends on it, is published.
-          for crate in rustorb-cdr rustorb-typesupport rustorb-giop rustorb-core rustorb-ffi rustorb-naming; do
+          for crate in rustorb-cdr rustorb-typesupport rustorb-giop rustorb-core rustorb-ffi rustorb-naming rustorb-ifr; do
             status=$(curl -s -o /dev/null -w '%{http_code}' -A "rustorb-release (github.com/rustorb/rustorb)" \
               "https://crates.io/api/v1/crates/$crate/$VERSION")
             if [ "$status" = 200 ]; then

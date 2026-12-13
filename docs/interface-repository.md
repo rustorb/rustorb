@@ -4,7 +4,7 @@ Dec 7, 2026 · @ysuga · [#301](https://github.com/rustorb/rustorb/issues/301) �
 
 rustorb に CORBA の Interface Repository（IFR、CORBA 3.4 Part 1 の 14 章）を部分的に入れる。IFR は「この ORB で使っている IDL の定義」を CORBA オブジェクトとして公開するサービスで、リポジトリ ID から型や操作の定義を実行時に引ける。これまで rustorb は IFR を対象外にしていて、`_interface` は `INTF_REPOS` を返していた（[corba-compliance.md](corba-compliance.md)）。
 
-この文書は計画と設計である。実装の進み具合は [#301](https://github.com/rustorb/rustorb/issues/301) にある（`rustorb-ifr` クレートは [#304](https://github.com/rustorb/rustorb/issues/304)、下の「実装で決めたこと（#304）」）。
+この文書は計画と設計である。実装の進み具合は [#301](https://github.com/rustorb/rustorb/issues/301) にある（`rustorb-ifr` クレートは [#304](https://github.com/rustorb/rustorb/issues/304)、下の「実装で決めたこと（#304）」。デーモンは [#305](https://github.com/rustorb/rustorb/issues/305)、下の「デーモン」）。
 
 ## 結論
 
@@ -235,10 +235,13 @@ crates/rustorb-ifr/
 ### デーモン
 
 ```
-rustorb-ifr -start [PORT] -load Foo.ifr.json [-load ...] [-load-dir DIR]
+rustorb-ifr [-start [PORT]] -load Foo.ifr.json [-load ...] [-load-dir DIR] [-ignoreport]
 ```
 
-- `-start` にポートを書かなければ既定のポート（仮に 12809）で待ち受ける。起動時に IOR と `corbaloc:` の URL を出す。`-ORBendPoint` などの `-ORB` オプションは `rustorb-names` と同じに受ける
+- 既定のポートは **12809**。`-start` がないとき、`-start` にポートを書かないときもこのポートで待ち受ける。起動時に読んだ定義の数、`corbaloc:` の URL、IOR を標準エラーに出す。`-ORBendPoint` などの `-ORB` オプションは `rustorb-names` と同じに受ける（`-ORBendPoint` があればそちらで待ち受け、`-ignoreport` なら `-ORBendPoint` だけで待ち受ける）
+- `-load` と `-load-dir` は何度でも書ける。`-load-dir` はそのディレクトリの `*.ifr.json` を名前順に読む（下のディレクトリはたどらない）。どちらもないときは使い方の誤り（終了コード 2）、ファイルが読めない・形式が違う・同じ ID の定義が食い違うときは起動しない（終了コード 1）
+- クライアントは `-ORBInitRef InterfaceRepository=corbaloc::host:12809/InterfaceRepository`、または `-ORBDefaultInitRef corbaloc::host:12809` で `resolve_initial_references("InterfaceRepository")` から見つける（`crates/rustorb-ifr/tests/daemon.rs` で確かめる）
+- リリースでは `rustorb-native` のアーカイブの `bin/` と、`rustorb-ifr-<版>-<環境>` のアーカイブに入れる（`rustorb-names` と同じ）
 - 状態はデータファイルだけなので、ログや永続化のディレクトリは持たない。定義を変えるときは、ファイルを差し替えて起動し直す
 - アプリケーションに埋め込むこともできる（`InterfaceRepository::start`）。サーバーのプロセスが自分の IDL の IFR を兼ねる使い方ができる
 
@@ -322,7 +325,7 @@ IDL → `-bifr` → 書き戻し → `-bifr` で、同じデータファイル�
 | | 決定 | メモ |
 | --- | --- | --- |
 | データファイルの形式 | JSON（`*.ifr.json`） | IFR の中身をどう用意するかは実装に任されていて（仕様 14.3 Implementation Dependencies）、ファイルの形式は仕様の対象ではない |
-| デーモンの既定のポート | rustorb で1つ決め、`-start PORT` と `-ORBendPoint` で変えられるようにする。番号は仮に **12809**（Naming の 2809 に 10000 を足したもの） | あとから変えてよい。下の「ほかの実装の既定のポート」 |
+| デーモンの既定のポート | rustorb で1つ決め、`-start PORT` と `-ORBendPoint` で変えられるようにする。番号は **12809**（Naming の 2809 に 10000 を足したもの。IANA に割り当てがないことを #305 で確認） | あとから変えてよい。下の「ほかの実装の既定のポート」 |
 | 書き込みの操作の答え | `NO_IMPLEMENT` | |
 | 言語の範囲 | Rust、Python、C++、Java、Ruby、.NET（C#）をそろえる。Rust と Python が先（#308）、残りは #310 | OpenRTM で使うため。C は需要を見て決める |
 
@@ -337,7 +340,9 @@ IDL → `-bifr` → 書き戻し → `-bifr` で、同じデータファイル�
 | TAO | オプションの説明書は Naming（10013）・Trading（10016）・Implementation Repository（10018）の既定のポートを挙げるが、Interface Repository は挙げていない | 説明書には見当たらない |
 | JacORB、omniORB | 読めた範囲の説明書では確認できなかった | 不明 |
 
-つまり他の実装は「IOR を渡す」か「アドレスを毎回指定する」のどちらかで、そろえる相手がない。rustorb では各ホストで同じ番号になるほうが統合する側が楽なので、既定を1つ持つ。12809 が IANA に登録されていないことは確かめられていない（登録簿をこの環境から引けなかった）ので、#305 で確かめてから決める。
+つまり他の実装は「IOR を渡す」か「アドレスを毎回指定する」のどちらかで、そろえる相手がない。rustorb では各ホストで同じ番号になるほうが統合する側が楽なので、既定を1つ持つ。
+
+12809 は IANA の Service Name and Transport Protocol Port Number Registry で TCP・UDP とも割り当てがない（#305 で確認。iana.org はこの環境から直接引けなかったため、登録簿を写した npm の `port-numbers` 8.0.42（2026-11-25 更新）で、12800〜12820 に登録が1つもないことを見た）。12809 は登録のない User Port（1024〜49151）なので、ほかのソフトが勝手に使っている可能性はあり、そのときは `-start PORT` で変える。
 
 ## リスク
 

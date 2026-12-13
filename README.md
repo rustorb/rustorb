@@ -34,6 +34,9 @@ OpenRTM-aist-Python unchanged.
   (custom, truncatable, boxed, `supports`), abstract interfaces
 - **Naming Service**: CosNaming client and server, and the `rustorb-names`
   daemon (interoperable with omniNames, with persistence)
+- **Interface Repository**: the `rustorb-ifr` daemon serves the definitions
+  of your IDL read-only (data files from `rustorb-idl -bifr`) to any ORB's
+  IFR client
 - **Asynchronous calls**: callback AMI (`sendc_` and reply handlers) for
   Python, C++ and Java with `rustorb-idl -Wbami`, an optional async API for
   Rust
@@ -52,7 +55,8 @@ OpenRTM-aist-Python unchanged.
 
 The IDL compiler is `pip install rustorb-idl` for every language; it lives in
 [rustorb/rustorb-idl](https://github.com/rustorb/rustorb-idl) and is released on its own. The naming
-service is `cargo install rustorb-naming` (the `rustorb-names` binary).
+service is `cargo install rustorb-naming` (the `rustorb-names` binary), the
+Interface Repository `cargo install rustorb-ifr` (the `rustorb-ifr` binary).
 
 ## Quick start
 
