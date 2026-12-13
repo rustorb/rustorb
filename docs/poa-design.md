@@ -46,7 +46,7 @@ M2（サーバー側）に着手する前に、POA、サーバー側の接続処
 - **LocateRequest は servant manager を呼ばない**：未活性化のオブジェクトでも、`incarnate` で失敗するオブジェクトでも `OBJECT_HERE` を返す
 - AdapterActivator：知らない子POA名で Request でも LocateRequest でも呼ばれ、破棄したPOAの名前でも呼ばれる。false を返すと `OBJECT_NOT_EXIST` minor 1
 - デフォルトサーバント（USE\_DEFAULT\_SERVANT）は任意の ObjectId で呼ばれ、POACurrent でそのIDが取れる
-- 組み込み操作：`_is_a` と `_non_existent` は応答する（存在しないオブジェクトへの `_non_existent` は TRUE ではなく `OBJECT_NOT_EXIST`）。`_interface` は `INTF_REPOS`、`_not_existent`・`_get_interface`・`_repository_id`・`_component` は `BAD_OPERATION`
+- 組み込み操作：`_is_a` と `_non_existent` は応答する（存在しないオブジェクトへの `_non_existent` は TRUE ではなく `OBJECT_NOT_EXIST`）。`_interface` は初期参照 `InterfaceRepository` があればそこから InterfaceDef を返し、なければ `INTF_REPOS`（#306）、`_not_existent`・`_get_interface`・`_repository_id`・`_component` は `BAD_OPERATION`
 - Reply / LocateReply のGIOPバージョンは要求と同じ（1.0〜1.2）。バイト順は要求によらず常にサーバーのネイティブ（リトルエンディアン）
 
 ### スレッド
@@ -138,7 +138,7 @@ pub trait Servant: Send + Sync {
 
 - `ServerReply` は戻り値・out引数を書く `OutStream`（`output()`）と、ユーザー例外を返す `user_exception(repository_id)`（メンバーを書く `OutStream` を返す）を持つ。システム例外は `Err(SystemException)` で返す
 - 知らない操作はサーバント（生成されるスケルトン）が `BAD_OPERATION` minor 2（仕様の「対象が操作・属性を知らない」）で返す。サーバント内で引数を読めなければ `MARSHAL`（COMPLETED\_NO）
-- `_is_a`・`_non_existent` はディスパッチャが処理し、サーバントには来ない。`_interface` は `INTF_REPOS`、`_repository_id` は仕様（CORBA 3.x）どおりに応答する（omniORB は `BAD_OPERATION` だが、追加しても既存クライアントに影響しない）。それ以外の未知の操作は `BAD_OPERATION`
+- `_is_a`・`_non_existent` はディスパッチャが処理し、サーバントには来ない。`_interface` は IFR に問い合わせる（なければ `INTF_REPOS`）、`_repository_id` は仕様（CORBA 3.x）どおりに応答する（omniORB は `BAD_OPERATION` だが、追加しても既存クライアントに影響しない）。それ以外の未知の操作は `BAD_OPERATION`
 - POACurrent（`orb.resolve_initial_references("POACurrent")`）はアップコール中のスレッドローカルに、POA・ObjectId・サーバントを置いて実装する
 
 ### ポリシー
@@ -271,7 +271,8 @@ typedef struct rustorb_servant_vtbl {
 | TRANSIENT の起動識別子 | 秒単位の時刻（同じ秒の再起動で取り違える） | 64ビット乱数 |
 | `_repository_id` | `BAD_OPERATION` | 仕様どおり応答 |
 | 知らない操作の minor | omniORB 独自の VMCID（`0x41540026`） | OMG 標準の minor 2（`0x4f4d0002`） |
-| 引数不足の `MARSHAL`、`_interface` の `INTF_REPOS` の minor | omniORB 独自の VMCID | 現状は 0（OMG 標準の minor は未選定） |
+| 引数不足の `MARSHAL` の minor | omniORB 独自の VMCID | 現状は 0（OMG 標準の minor は未選定） |
+| `_interface` の `INTF_REPOS` の minor | omniORB 独自の VMCID（`0x41540027`） | OMG 標準の minor 1（IFR が使えない、`0x4f4d0001`）と 2（項目がない）。IFR があれば InterfaceDef を返す（[interface-repository.md](interface-repository.md)） |
 | IOR のコンポーネント | ORB\_TYPE（omniORB の値）と CODE\_SETS | CODE\_SETS のみ（rustorb には OMG が割り当てた ORB type がない） |
 
 それ以外（キーの探索結果、POAManager の各状態、LocateRequest の応答、servant manager の呼び方、スレッドへの割り当て、終了時の CloseConnection）は omniORB の実測に合わせる。
