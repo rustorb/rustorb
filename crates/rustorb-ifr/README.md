@@ -18,6 +18,24 @@ orb.run();
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
+The `rustorb-ifr` binary is the daemon (`cargo install rustorb-ifr`):
+
+```sh
+rustorb-idl -bifr -C ifr BasicDataType.idl DataPort.idl
+rustorb-ifr -load-dir ifr                    # listens on 12809
+rustorb-ifr -start 20000 -load ifr/BasicDataType.ifr.json -load ifr/DataPort.ifr.json
+```
+
+It serves the data files given with `-load FILE` and every `*.ifr.json` in
+the directories given with `-load-dir DIR`, on port 12809 unless `-start
+PORT` says otherwise, and prints the `corbaloc:` URL and the IOR. The usual
+ORB options (`-ORBendPoint`, `-ORBendPointPublish`, ...) are accepted; with
+`-ignoreport` it listens only on the `-ORBendPoint` addresses. Clients find
+it with `-ORBInitRef InterfaceRepository=corbaloc::host:12809/InterfaceRepository`
+(or `-ORBDefaultInitRef corbaloc::host:12809`) and
+`rustorb_ifr::client::resolve_repository`. The files are all its state: to change the
+definitions, change the files and start it again.
+
 Operations that would change the repository (`create_*`, setting
 attributes, `move`, `destroy`) raise `NO_IMPLEMENT`; the CCM part of the
 IFR (`ComponentIR`) is not served. See

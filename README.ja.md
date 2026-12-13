@@ -20,6 +20,7 @@ rustorb は IIOP、SSLIOP、omniORB の Unix ドメインソケットの上で G
 - **サーバー側**：標準のポリシーを持つ POA、サーバントマネージャー、デフォルトサーバント、アダプターアクティベーター、3つのスレッドモデル、`POAManagerFactory`
 - **型**：Any、TypeCode、DynAny、`fixed`、`long double`、valuetype（custom、truncatable、boxed、`supports`）、abstract interface
 - **ネーミングサービス**：CosNaming のクライアントとサーバー、`rustorb-names` デーモン（omniNames と相互に使える。永続化つき）
+- **Interface Repository**：`rustorb-ifr` デーモンが IDL の定義を読み取り専用で配る（データファイルは `rustorb-idl -bifr` が作る）。どの ORB の IFR クライアントからも読める
 - **非同期呼び出し**：Python、C++、Java の callback AMI（`rustorb-idl -Wbami` の `sendc_` と応答ハンドラ）、Rust の非同期 API（任意）
 - **その他**：DII / DSI（Rust、Python、C++、Java）、Portable Interceptors、ポリシー、呼び出しのタイムアウトと oneway の `SyncScope`、omniORBpy の `omniORB.URI`、トレース
 

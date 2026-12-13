@@ -17,6 +17,14 @@ break the API).
   `ExtValueDef`, the types without a name...) at
   `corbaloc::host:port/InterfaceRepository`. Writes raise `NO_IMPLEMENT`.
   The typed client stubs are in `rustorb_ifr::client` (#304).
+- `rustorb-ifr` daemon (the binary of the `rustorb-ifr` crate):
+  `rustorb-ifr [-start [PORT]] -load FILE... [-load-dir DIR...]` serves
+  the data files at `corbaloc::host:PORT/InterfaceRepository`, on port
+  12809 unless `-start` says otherwise, and takes the usual `-ORB`
+  options. Clients find it with `-ORBInitRef InterfaceRepository=...` or
+  `-ORBDefaultInitRef`. The release has it in the `rustorb-native`
+  archives and in archives of its own (`rustorb-ifr-<version>-<platform>`)
+  (#305).
 
 ## [0.9.1] - 2026-12-11
 
