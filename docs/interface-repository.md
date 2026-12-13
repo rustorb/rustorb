@@ -4,7 +4,7 @@ Dec 7, 2026 · @ysuga · [#301](https://github.com/rustorb/rustorb/issues/301) �
 
 rustorb に CORBA の Interface Repository（IFR、CORBA 3.4 Part 1 の 14 章）を部分的に入れる。IFR は「この ORB で使っている IDL の定義」を CORBA オブジェクトとして公開するサービスで、リポジトリ ID から型や操作の定義を実行時に引ける。これまで rustorb は IFR を対象外にしていて、`_interface` は `INTF_REPOS` を返していた（[corba-compliance.md](corba-compliance.md)）。
 
-この文書は計画と設計であり、実装はまだない。
+この文書は計画と設計である。実装の進み具合は [#301](https://github.com/rustorb/rustorb/issues/301) にある（`rustorb-ifr` クレートは [#304](https://github.com/rustorb/rustorb/issues/304)、下の「実装で決めたこと（#304）」）。
 
 ## 結論
 
@@ -217,6 +217,20 @@ crates/rustorb-ifr/
 - **Ext 系**：interface は `ExtInterfaceDef`（抽象・ローカルはそれぞれの Ext 版）、属性は `ExtAttributeDef`、valuetype は `ExtValueDef` として公開する。CORBA 2 の頃のクライアントは基底の `InterfaceDef` などとして読める
 - **`get_canonical_typecode`**：リポジトリ ID だけの TypeCode を、リポジトリにある完全なものに置き換えて返す。リポジトリにない ID はそのまま残す
 - **書き込みの操作**：全部同じシステム例外を返す。スケルトンには操作として存在させ、`BAD_OPERATION` にはしない
+
+### 実装で決めたこと（#304）
+
+仕様に細かい定めがない、または選べるところは次のようにした。
+
+- **オブジェクト ID**：定義は `def:<kind>:<リポジトリ ID>`（`kind` はデータファイルの種類の名前）、名前のない型と基本型は `type:<正規形>`（`long`、`string<8>`、`sequence<long,0>`、`array<array<long,3>,2>`、`fixed<9,2>`。中のリポジトリ ID は `@長さ:ID` と書く）、Repository は `InterfaceRepository`。モデルにない ID への要求は `OBJECT_NOT_EXIST`
+- **継承したもの**：interface の `contents`・`lookup_name`・`describe_contents` は、`exclude_inherited` が偽なら、自分の中身のあとに基底の interface の中身を深さ優先で（同じものは1回）並べる。valuetype は具象の基底と抽象の基底を同じように扱う。`describe_interface`・`describe_ext_interface` の操作と属性も継承したものを含む。`describe_value`・`describe_ext_value` は自分のものだけ
+- **`lookup`**：`::` で始まる名前は Repository から、それ以外はその container から探し、最初の名前が見つからなければ外側のスコープへ広げる（IDL の名前の解決と同じ）
+- **`lookup_name`**：`levels_to_search` が 1 ならその container だけ、-1 なら中の container をすべてたどる
+- **`describe`**：属性は `AttributeDescription`（例外まで欲しいときは `ExtAttributeDef::describe_attribute`）、value member は `ValueMember`、struct・union・enum・typedef・native・value box は `TypeDescription`
+- **`is_a`**：interface は自分・すべての基底と、具象の interface なら `CORBA::Object` に真。valuetype は自分・基底・`supports` の interface とその基底・`ValueBase` に真
+- **`get_canonical_typecode`**：リポジトリ ID を持つ TypeCode はリポジトリにあるものに置き換え、`sequence` と配列は要素を置き換えて組み立て直す。struct の中のメンバーまでは置き換えない
+- **union の `members`**：データファイルのラベルを1つずつ展開し、`default` のメンバーはラベルを octet の 0 にする
+- **テストのデータ**：`crates/rustorb-ifr/tests/data/` は rustorb-idl の `tests/golden/ifr/` の写し。形式を変えたら写し直す
 
 ### デーモン
 

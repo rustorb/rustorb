@@ -491,6 +491,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "rustorb-ifr"
+version = "0.9.1"
+dependencies = [
+ "rustorb-core",
+ "serde_json",
+]
+
+[[package]]
 name = "rustorb-interop"
 version = "0.9.1"
 dependencies = [
