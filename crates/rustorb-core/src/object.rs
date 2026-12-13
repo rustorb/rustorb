@@ -295,6 +295,22 @@ impl ObjectRef {
         }
     }
 
+    /// `CORBA::Object::_get_interface`: sends `_interface`, and returns
+    /// the target's `InterfaceDef` in its Interface Repository. The
+    /// server raises `INTF_REPOS` when it has no repository or the
+    /// repository has no entry for the interface. `rustorb_ifr::client`
+    /// narrows the result to the typed `InterfaceDef`.
+    pub fn get_interface(&self) -> Result<Option<ObjectRef>, Exception> {
+        let reply = self.request("_interface").invoke()?;
+        Ok(reply.input().read_object()?)
+    }
+
+    /// The async form of [`get_interface`](ObjectRef::get_interface).
+    pub async fn get_interface_async(&self) -> Result<Option<ObjectRef>, Exception> {
+        let reply = self.request_async("_interface").invoke().await?;
+        Ok(reply.input().read_object()?)
+    }
+
     /// The async form of [`is_a`](ObjectRef::is_a).
     pub async fn is_a_async(&self, repository_id: &str) -> Result<bool, Exception> {
         let id = repository_id.to_owned();

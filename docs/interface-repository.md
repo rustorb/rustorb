@@ -4,7 +4,7 @@ Dec 7, 2026 · @ysuga · [#301](https://github.com/rustorb/rustorb/issues/301) �
 
 rustorb に CORBA の Interface Repository（IFR、CORBA 3.4 Part 1 の 14 章）を部分的に入れる。IFR は「この ORB で使っている IDL の定義」を CORBA オブジェクトとして公開するサービスで、リポジトリ ID から型や操作の定義を実行時に引ける。これまで rustorb は IFR を対象外にしていて、`_interface` は `INTF_REPOS` を返していた（[corba-compliance.md](corba-compliance.md)）。
 
-この文書は計画と設計である。実装の進み具合は [#301](https://github.com/rustorb/rustorb/issues/301) にある（`rustorb-ifr` クレートは [#304](https://github.com/rustorb/rustorb/issues/304)、下の「実装で決めたこと（#304）」。デーモンは [#305](https://github.com/rustorb/rustorb/issues/305)、下の「デーモン」）。
+この文書は計画と設計である。実装の進み具合は [#301](https://github.com/rustorb/rustorb/issues/301) にある（`rustorb-ifr` クレートは [#304](https://github.com/rustorb/rustorb/issues/304)、下の「実装で決めたこと（#304）」。デーモンは [#305](https://github.com/rustorb/rustorb/issues/305)、下の「デーモン」。コアの `_interface` などは [#306](https://github.com/rustorb/rustorb/issues/306)、下の「実装で決めたこと（#306）」）。
 
 ## 結論
 
@@ -251,6 +251,15 @@ rustorb-ifr [-start [PORT]] -load Foo.ifr.json [-load ...] [-load-dir DIR] [-ign
 - **クライアント側**：`ObjectRef::get_interface()` が `_interface` を送る。型付きの `InterfaceDef` への絞り込みは `rustorb-ifr` の側で行う
 - **`ORB::create_operation_list(OperationDef)`**：`OperationDef` の `params` から DII の `NVList` を作る。[orb-operations.md](orb-operations.md) で IFR がないために入れなかったもの
 - Python は `Object._get_interface()` と、標準の Python マッピングどおり `CORBA` モジュールの IFR の型（#308）。C++（C++11 と従来型）・Java・Ruby・.NET も同じものをそろえる（#310）
+
+### 実装で決めたこと（#306）
+
+- **minor コード**：`INTF_REPOS` の minor 1（Interface Repository が使えない）と 2（インターフェースの項目がない）。`rustorb_core::minor::INTF_REPOS_NOT_AVAILABLE`・`NO_INTERFACE_ENTRY`。初期参照がない、`corbaloc` が解けない、`lookup_id` が例外になる（届かない、時間切れなど）はすべて 1、`lookup_id` が nil を返したら 2。どちらも `COMPLETED_NO`。届かないときの元の例外はログ（warning）に出す
+- **毎回引く**：`_interface` のたびに初期参照を解いて `lookup_id` を送る。結果は持っておかない（IFR を差し替えたらすぐ反映される。`_interface` は頻繁に呼ぶ操作ではない）。時間切れは ORB の呼び出しの時間切れに従う
+- 返すのは `lookup_id` が返した参照そのもの（rustorb-ifr なら型 ID は `ExtInterfaceDef`）。種類が interface かどうかは確かめない
+- IFR が同じ ORB にあっても（`InterfaceRepository::start` を埋め込み、初期参照が自分を指す）、upcall のスレッドから同じ ORB に呼ぶだけなので動く（テストあり）
+- **クライアント**：`ObjectRef::get_interface()`・`get_interface_async()` は `Option<ObjectRef>` を返す。型付きは `rustorb_ifr::client::interface_of(&obj)`（`InterfaceDef` に呼び出しなしで絞る）
+- **`Orb::create_operation_list(&ObjectRef)`**：コアは `rustorb-ifr` の型を知らないので `OperationDef` の参照を受け取り、`_get_params` を1回呼んで `ParDescriptionSeq` を読む。返すのは `Vec<NamedValue>`（DII の `NVList`）で、名前・モード（`PARAM_IN`/`OUT`/`INOUT` → `ArgMode::In`/`Out`/`InOut`）・TypeCode を持ち、値は `Value::Void`。`in` の引数は値を入れてから `DiiRequest::arguments_mut` に渡す。型付きは `rustorb_ifr::client::create_operation_list(&orb, &op)`
 
 ## IFR から IDL への書き戻し（rustorb-ifr2idl）
 

@@ -1,7 +1,8 @@
 //! The client side of the Interface Repository: the typed stubs of the
 //! IFR interfaces (from [`crate::idl::corba`]) and helpers.
 
-use rustorb_core::{ObjectRef, Orb, ResolveError, SystemException};
+use rustorb_core::dii::NamedValue;
+use rustorb_core::{Exception, ObjectRef, Orb, ResolveError, SystemException};
 
 pub use crate::idl::corba::{
     AliasDef, ArrayDef, AttributeDef, AttributeMode, ConstantDef, Contained, Container,
@@ -63,6 +64,22 @@ pub fn resolve_repository(orb: &Orb) -> Result<Repository, FindError> {
         .resolve_initial_references(INITIAL_REFERENCE)
         .map_err(FindError::Resolve)?;
     narrow(Some(obj))
+}
+
+/// `CORBA::Object::_get_interface` with the typed result: the
+/// `InterfaceDef` of `obj` in the Interface Repository of `obj`'s server
+/// (one `_interface` call, narrowed without another call). The server
+/// raises `INTF_REPOS` when it has no repository or the repository has
+/// no entry for the interface.
+pub fn interface_of(obj: &ObjectRef) -> Result<Option<InterfaceDef>, Exception> {
+    Ok(obj.get_interface()?.map(InterfaceDef::unchecked_narrow))
+}
+
+/// `CORBA::ORB::create_operation_list` for a typed `OperationDef`: its
+/// arguments as a DII argument list (see
+/// [`Orb::create_operation_list`]).
+pub fn create_operation_list(orb: &Orb, op: &OperationDef) -> Result<Vec<NamedValue>, Exception> {
+    orb.create_operation_list(op.object())
 }
 
 /// A definition seen as its own kind, after asking its `def_kind`.

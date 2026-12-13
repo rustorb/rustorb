@@ -142,6 +142,39 @@ impl ObjectRef {
     }
 }
 
+impl Orb {
+    /// `CORBA::ORB::create_operation_list`: the arguments of the
+    /// operation `oper` (a `CORBA::OperationDef` in an Interface
+    /// Repository) as a list for a [`DiiRequest`], in order, each with
+    /// its name, mode and type and no value yet ([`Value::Void`]).
+    ///
+    /// Reads the `params` attribute of `oper` (one call). With
+    /// rustorb-ifr's typed stubs, pass `op.object()`.
+    pub fn create_operation_list(&self, oper: &ObjectRef) -> Result<Vec<NamedValue>, Exception> {
+        let reply = oper.request("_get_params").invoke()?;
+        let mut input = reply.input();
+        // ParDescriptionSeq: {Identifier name; TypeCode type;
+        // IDLType type_def; ParameterMode mode;}
+        let n = input.read::<u32>()?;
+        let mut list = Vec::new();
+        for _ in 0..n {
+            let name = input.read_string()?;
+            let tc = input.read_typecode()?;
+            let _type_def = input.read_object()?;
+            let mode = match input.read::<u32>()? {
+                0 => ArgMode::In,
+                1 => ArgMode::Out,
+                2 => ArgMode::InOut,
+                _ => {
+                    return Err(sys(SystemExceptionKind::MARSHAL, CompletionStatus::Yes).into());
+                }
+            };
+            list.push(NamedValue::new(name, Any::new(tc, Value::Void), mode));
+        }
+        Ok(list)
+    }
+}
+
 impl DiiRequest {
     pub fn target(&self) -> &ObjectRef {
         &self.target

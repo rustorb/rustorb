@@ -1343,7 +1343,7 @@ impl Server {
             let _upcall = UpcallGuard::enter();
             let _current = CurrentGuard::enter(&adapter, resolved.object_id(id), &resolved.servant);
             panic::catch_unwind(AssertUnwindSafe(|| {
-                invoke(&*resolved.servant, operation, &mut input, &mut out)
+                invoke(orb, &*resolved.servant, operation, &mut input, &mut out)
             }))
         };
         resolved.finish(&adapter, id, operation);
@@ -1468,7 +1468,7 @@ impl Server {
             let _upcall = UpcallGuard::enter();
             let _current = CurrentGuard::enter(&adapter, resolved.object_id(id), &resolved.servant);
             let result = panic::catch_unwind(AssertUnwindSafe(|| {
-                invoke(&*resolved.servant, &operation, &mut input, &mut out)
+                invoke(&orb, &*resolved.servant, &operation, &mut input, &mut out)
             }));
             info.set_dsi(dsi.take());
             result
@@ -2129,6 +2129,7 @@ fn send_ending(
 /// Runs the ORB's part of a request: the operations every object has, and
 /// the servant for the rest.
 fn invoke(
+    orb: &Orb,
     servant: &dyn Servant,
     operation: &str,
     input: &mut InStream<'_>,
@@ -2145,13 +2146,53 @@ fn invoke(
             reply.output().write_bool(false);
             Ok(())
         }
-        "_interface" => Err(SystemException::new(
-            SystemExceptionKind::INTF_REPOS,
-            0,
-            CompletionStatus::No,
-        )),
+        "_interface" => {
+            let def = interface_def(orb, servant.repository_id())?;
+            reply.output().write_object(Some(&def))
+        }
         "_repository_id" => reply.output().write_string(servant.repository_id()),
         _ => servant.dispatch(operation, input, reply),
+    }
+}
+
+/// The name of the initial reference of the Interface Repository.
+const INTERFACE_REPOSITORY: &str = "InterfaceRepository";
+
+/// `_interface`: the `InterfaceDef` of `repository_id`, from
+/// `lookup_id` on the ORB's initial reference `InterfaceRepository`
+/// (docs/interface-repository.md). `INTF_REPOS` when there is no such
+/// reference, the repository cannot be reached or answers with an
+/// exception (minor 1), or it has no entry for the id (minor 2).
+fn interface_def(orb: &Orb, repository_id: &str) -> Result<ObjectRef, SystemException> {
+    use crate::exception::minor;
+    let not_available = || {
+        SystemException::new(
+            SystemExceptionKind::INTF_REPOS,
+            minor::INTF_REPOS_NOT_AVAILABLE,
+            CompletionStatus::No,
+        )
+    };
+    let repository = orb
+        .resolve_initial_references(INTERFACE_REPOSITORY)
+        .map_err(|_| not_available())?;
+    // `Repository::lookup_id(in RepositoryId search_id)`: one call, so
+    // that the core does not depend on rustorb-ifr's stubs.
+    let reply = repository
+        .request("lookup_id")
+        .args(|out| out.write_string(repository_id))
+        .invoke()
+        .map_err(|e| {
+            trace::warning!("_interface: lookup_id({repository_id:?}) failed: {e}");
+            not_available()
+        })?;
+    match reply.input().read_object() {
+        Ok(Some(def)) => Ok(def),
+        Ok(None) => Err(SystemException::new(
+            SystemExceptionKind::INTF_REPOS,
+            minor::NO_INTERFACE_ENTRY,
+            CompletionStatus::No,
+        )),
+        Err(_) => Err(not_available()),
     }
 }
 
