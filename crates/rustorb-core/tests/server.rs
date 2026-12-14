@@ -222,8 +222,14 @@ fn requests_reach_the_servant() {
     assert!(remote.locate().unwrap());
     let reply = remote.request("_repository_id").invoke().unwrap();
     assert_eq!(reply.input().read_string().unwrap(), TEST_ID);
-    let e = system(call_unit(&remote, "_interface"));
-    assert!(e.is(SystemExceptionKind::INTF_REPOS));
+    // No initial reference InterfaceRepository: INTF_REPOS, minor 1.
+    match remote.get_interface() {
+        Err(Exception::System(e)) => {
+            assert!(e.is(SystemExceptionKind::INTF_REPOS));
+            assert_eq!(e.minor, rustorb_core::minor::INTF_REPOS_NOT_AVAILABLE);
+        }
+        other => panic!("{other:?}"),
+    }
 
     // Servants run on the upcall threads, not on the I/O threads.
     let reply = remote.request("thread_name").invoke().unwrap();

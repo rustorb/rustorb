@@ -20,7 +20,7 @@ rustorb が CORBA 3.x と関連仕様のどこまでに対応しているかを�
 | IOR、`corbaloc:`、`corbaname:` | ✅ | | |
 | コードセットのネゴシエーション | 🟡 | ネゴシエーションはするが、ネイティブのコードセット（char / wchar）は固定 | |
 | `CORBA::ORB` / `CORBA::Object` の操作 | ✅ | `register_initial_reference`、`create_policy`、PolicyManager / PolicyCurrent、`validate_connection` など | [orb-operations.md](orb-operations.md) |
-| Interface Repository、`_interface` / `get_interface`、`create_operation_list` | ❌ | 読み取り専用の IFR は `rustorb-ifr` クレートとデーモン（[#304](https://github.com/rustorb/rustorb/issues/304)、[#305](https://github.com/rustorb/rustorb/issues/305)）。`_interface` はまだ `INTF_REPOS`（[#301](https://github.com/rustorb/rustorb/issues/301) で計画中） | [interface-repository.md](interface-repository.md) |
+| Interface Repository、`_interface` / `get_interface`、`create_operation_list` | 🟡 | 読み取り専用の IFR は `rustorb-ifr` クレートとデーモン（[#304](https://github.com/rustorb/rustorb/issues/304)、[#305](https://github.com/rustorb/rustorb/issues/305)）。書き込みは `NO_IMPLEMENT`、CCM の `ComponentIR` はない。`_interface` は初期参照 `InterfaceRepository` に `lookup_id` を送って答える。`get_interface`・`create_operation_list` はいまは Rust だけ（[#306](https://github.com/rustorb/rustorb/issues/306)。Python は [#308](https://github.com/rustorb/rustorb/issues/308)、ほかの言語は [#310](https://github.com/rustorb/rustorb/issues/310)） | [interface-repository.md](interface-repository.md) |
 | `CORBA::Context`、IDL の `context` 句 | ❌ | DII / DSI でも `NO_IMPLEMENT`。生成器はすべての backend でエラーにする | [rust-mapping.md](rust-mapping.md) |
 | `Object::get_domain_managers` | ❌ | ドメインの仕組みがない | [orb-operations.md](orb-operations.md) |
 

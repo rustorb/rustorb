@@ -25,6 +25,16 @@ break the API).
   `-ORBDefaultInitRef`. The release has it in the `rustorb-native`
   archives and in archives of its own (`rustorb-ifr-<version>-<platform>`)
   (#305).
+- `_interface` (`CORBA::Object::_get_interface`): the server asks its
+  initial reference `InterfaceRepository` for `lookup_id` of the servant's
+  repository id and returns the `InterfaceDef`; `INTF_REPOS` minor 1
+  without a reachable repository, minor 2 when it has no entry (minor codes
+  `minor::INTF_REPOS_NOT_AVAILABLE`, `NO_INTERFACE_ENTRY`).
+  `ObjectRef::get_interface()` / `get_interface_async()` send it, and
+  `rustorb_ifr::client::interface_of` narrows the result.
+  `Orb::create_operation_list(&ObjectRef)` turns an `OperationDef`'s
+  parameters into a DII argument list (`rustorb_ifr::client::create_operation_list`
+  for the typed stub) (#306).
 
 ## [0.9.1] - 2026-12-11
 

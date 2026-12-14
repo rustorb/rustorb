@@ -130,6 +130,12 @@ pub mod minor {
     /// `OBJECT_NOT_EXIST`: no object has the key of the request (minor 1,
     /// as omniORB answers for unknown POAs and object ids).
     pub const NO_SUCH_OBJECT: u32 = OMG_VMCID | 1;
+    /// `INTF_REPOS`: the Interface Repository is not available (no
+    /// initial reference `InterfaceRepository`, or it cannot be reached).
+    pub const INTF_REPOS_NOT_AVAILABLE: u32 = OMG_VMCID | 1;
+    /// `INTF_REPOS`: the Interface Repository has no entry for the
+    /// interface.
+    pub const NO_INTERFACE_ENTRY: u32 = OMG_VMCID | 2;
     /// `TRANSIENT`: the POA manager of the target is discarding requests.
     pub const POA_DISCARDING: u32 = OMG_VMCID | 1;
     /// `OBJ_ADAPTER`: the POA manager of the target is inactive.

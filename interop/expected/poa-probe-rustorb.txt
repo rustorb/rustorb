@@ -79,7 +79,7 @@ builtin _non_existent: NO_EXCEPTION FALSE
 builtin _not_existent: BAD_OPERATION minor 0x4f4d0002 COMPLETED_NO
 builtin _is_a own type: NO_EXCEPTION TRUE
 builtin _is_a other type: NO_EXCEPTION FALSE
-builtin _interface: INTF_REPOS minor 0x00000000 COMPLETED_NO
+builtin _interface: INTF_REPOS minor 0x4f4d0001 COMPLETED_NO
 builtin _get_interface: BAD_OPERATION minor 0x4f4d0002 COMPLETED_NO
 builtin _repository_id: NO_EXCEPTION IDL:rustorb.org/PoaProbe/Target:1.0
 builtin _component: BAD_OPERATION minor 0x4f4d0002 COMPLETED_NO
