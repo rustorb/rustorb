@@ -4,7 +4,7 @@ Dec 7, 2026 · @ysuga · [#301](https://github.com/rustorb/rustorb/issues/301) �
 
 rustorb に CORBA の Interface Repository（IFR、CORBA 3.4 Part 1 の 14 章）を部分的に入れる。IFR は「この ORB で使っている IDL の定義」を CORBA オブジェクトとして公開するサービスで、リポジトリ ID から型や操作の定義を実行時に引ける。これまで rustorb は IFR を対象外にしていて、`_interface` は `INTF_REPOS` を返していた（[corba-compliance.md](corba-compliance.md)）。
 
-この文書は計画と設計である。実装の進み具合は [#301](https://github.com/rustorb/rustorb/issues/301) にある（`rustorb-ifr` クレートは [#304](https://github.com/rustorb/rustorb/issues/304)、下の「実装で決めたこと（#304）」。デーモンは [#305](https://github.com/rustorb/rustorb/issues/305)、下の「デーモン」。コアの `_interface` などは [#306](https://github.com/rustorb/rustorb/issues/306)、下の「実装で決めたこと（#306）」）。
+この文書は計画と設計である。実装の進み具合は [#301](https://github.com/rustorb/rustorb/issues/301) にある（`rustorb-ifr` クレートは [#304](https://github.com/rustorb/rustorb/issues/304)、下の「実装で決めたこと（#304）」。デーモンは [#305](https://github.com/rustorb/rustorb/issues/305)、下の「デーモン」。コアの `_interface` などは [#306](https://github.com/rustorb/rustorb/issues/306)、下の「実装で決めたこと（#306）」。ほかの ORB との相互接続は [#307](https://github.com/rustorb/rustorb/issues/307)、下の「相互接続で確かめたこと（#307）」）。
 
 ## 結論
 
@@ -260,6 +260,34 @@ rustorb-ifr [-start [PORT]] -load Foo.ifr.json [-load ...] [-load-dir DIR] [-ign
 - IFR が同じ ORB にあっても（`InterfaceRepository::start` を埋め込み、初期参照が自分を指す）、upcall のスレッドから同じ ORB に呼ぶだけなので動く（テストあり）
 - **クライアント**：`ObjectRef::get_interface()`・`get_interface_async()` は `Option<ObjectRef>` を返す。型付きは `rustorb_ifr::client::interface_of(&obj)`（`InterfaceDef` に呼び出しなしで絞る）
 - **`Orb::create_operation_list(&ObjectRef)`**：コアは `rustorb-ifr` の型を知らないので `OperationDef` の参照を受け取り、`_get_params` を1回呼んで `ParDescriptionSeq` を読む。返すのは `Vec<NamedValue>`（DII の `NVList`）で、名前・モード（`PARAM_IN`/`OUT`/`INOUT` → `ArgMode::In`/`Out`/`InOut`）・TypeCode を持ち、値は `Value::Void`。`in` の引数は値を入れてから `DiiRequest::arguments_mut` に渡す。型付きは `rustorb_ifr::client::create_operation_list(&orb, &op)`
+
+## 相互接続で確かめたこと（#307）
+
+`interop/run-ifr-probe.sh` が確かめる（interop CI の `probes` シャード）。1つの Docker ネットワークに、`rustorb-ifr`（`crates/rustorb-ifr/tests/data` の InteropTest・ValueTest・CosNaming・IfrMapping を読む）、omniNames、ORB ごとの Echo サーバー（rustorb、omniORBpy、omniORB C++、JacORB）を、`-ORBInitRef InterfaceRepository=corbaloc::ifr:12809/InterfaceRepository` ありとなしで1つずつ立てる。
+
+- **IFR を読む**：omniORBpy・omniORB C++・JacORB それぞれの ORB に付いている IFR のスタブ（omniORBpy は `omniORB.ir_idl`、omniORB C++ は `ENABLE_CLIENT_IR_SUPPORT` を定義して `CORBA.h`、JacORB は `org.omg.CORBA`）で、リポジトリ全体を `contents` でたどり、定義ごとに属性（型、メンバー、union のラベル、定数の値、操作の引数と例外、valuetype の基底と factory など）を出す。そのあと `lookup_id`・`lookup`・`lookup_name`・`get_primitive`・`get_canonical_typecode`・`is_a`・`describe_interface`・`describe`、書き込みの `create_struct`・`destroy`（`NO_IMPLEMENT`）を呼ぶ（`impls/{omniorbpy,omniorb-cpp,jacorb}/ifr-probe`）
+- **`_get_interface`**：それらのクライアントと rustorb のクライアント（`impls/rustorb/ifr-probe`）から、4つの ORB のサーバーへ `_get_interface` を呼ぶ。クライアントに自分の IFR の初期参照がある場合とない場合の2回
+- 結果は `interop/expected/ifr-probe-<impl>.txt` と比べる。3つのクライアントの出力は、下の違いを除いて同じ
+
+### 結果
+
+- 3つの ORB のクライアントは、rustorb-ifr の内容を同じに読めた（212 の定義、interface・valuetype・union・定数を含む）。仕様にない前提（特定のオブジェクトキーなど）を置くクライアントはなかった
+- **omniORB と JacORB のサーバーも rustorb-ifr を使う**：`-ORBInitRef InterfaceRepository` を渡すと、omniORBpy・omniORB C++・JacORB のサーバーは `_interface` に rustorb-ifr の `InterfaceDef` を返した。rustorb のサーバーへの `_get_interface` も、どのクライアントからも通った。「omniORB で動いている RTC のホストに rustorb-ifr を1つ立てるだけでも使える」ことが確かめられた
+
+### 実測した違い
+
+| 違い | どこ | 扱い |
+| --- | --- | --- |
+| IFR のないサーバーの `_interface` | rustorb：`INTF_REPOS` minor 1（OMG、`0x4f4d0001`）。omniORB（C++・Python）：`INTF_REPOS` minor `0x41540027`（omniORB 独自）。JacORB：`INITIALIZE` minor 0 | 各 ORB のまま。rustorb は仕様の minor |
+| サーバーが `INTF_REPOS` を返したときのクライアント | omniORBpy と omniORB C++ のクライアントは、自分の初期参照 `InterfaceRepository` に `lookup_id` を送り直してその結果を返す。自分の初期参照がなければ `NO_RESOURCES`（`0x41540033`、初期参照がない）になり、サーバーの `INTF_REPOS` は見えない。JacORB と rustorb は送り直さず、サーバーの例外をそのまま上げる | rustorb は送り直さない（#306 の決めたとおり）。必要なら #308 以降で考える |
+| `dk_LocalInterface` | omniORB の IFR スタブは CORBA 3 より前のもので、`DefinitionKind` に `dk_LocalInterface`（25）がなく、`IfrMapping::Helper`（local interface）の `def_kind` は `MARSHAL`。`CORBA.LocalInterfaceDef` もない。JacORB は読める | rustorb-ifr は仕様どおり 25 を返す。omniORB のクライアントでは local interface だけ読めない |
+| `long double` | omniORBpy は `long double` の TypeCode を扱えない（`BAD_TYPECODE`）。omniORB C++ は値を x87 の形で読むので仕様の binary128 の 2.5 が 0.0 になる（[long-double の調査](long-double.md) と同じ）。JacORB は `MARSHAL` | 既知の違い |
+| 定数の `wchar` | omniORBpy は `wchar` を受け取れない（接続が切れて `COMM_FAILURE`。マトリクスでも既知） | 既知の違い |
+| `wchar`・`wstring` を `corbaloc` 経由で | JacORB は、`corbaloc` で得た参照から始めた接続ではコードセットを取り決めず、その接続で受けた any の `wchar`・`wstring` を `BAD_PARAM` minor 23 で拒む。初期参照を（`TAG_CODE_SETS` のある）IOR で渡すと読める | JacORB 側の振る舞い。JacORB から読むときは IOR を渡すとよい（rustorb-ifr は起動時に IOR を出す） |
+| `Object` の TypeCode の ID | omniORBpy は受け取った `tk_objref`（`IDL:omg.org/CORBA/Object:1.0`、名前 `Object`）を自分の `TC_Object` に置き換え、その `id()` が空文字列になる。omniORB C++ と JacORB は ID を返す | omniORBpy 側の振る舞い |
+| `fixed` の値 | omniORBpy は受け取った `fixed` の末尾の 0 を落とす（`12.50` → `12.5`、TypeCode は `fixed<4,2>` のまま）。プローブは TypeCode の scale で桁をそろえて出す | omniORBpy 側の振る舞い |
+
+ほかの ORB の IFR サーバーに rustorb のクライアントからつなぐ試験は入れていない。マトリクスのイメージ（omniORB 4.3.4、JacORB 3.9）には、ほかの ORB の IFR サーバーを入れていないためである。
 
 ## IFR から IDL への書き戻し（rustorb-ifr2idl）
 

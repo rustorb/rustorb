@@ -1,0 +1,4 @@
+#!/bin/sh
+# The rustorb side of run-ifr-probe.sh (src/ifr_probe.rs), built on the
+# host and mounted with this directory.
+exec "$(dirname "$0")/bin/rustorb-ifr-probe" "$@"

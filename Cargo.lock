@@ -504,6 +504,7 @@ version = "0.9.1"
 dependencies = [
  "mimalloc",
  "rustorb-core",
+ "rustorb-ifr",
  "rustorb-naming",
 ]
 

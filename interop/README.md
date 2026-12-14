@@ -40,6 +40,7 @@ and [The rustorb C++ client and server](#the-rustorb-c-client-and-server).
 | `run-pi-probe.sh` | Portable Interceptors between rustorb (Rust), rustorbpy, rustorbcpp, rustorbjava, rustorbcs, rustorbc, rustorbrb, JacORB, omniORBpy and (as a client) omniORB C++, every client / server pair on GIOP 1.2, 1.1 and 1.0: request and reply service contexts, a tagged component from the IOR interceptor and `IOP::Codec` data; omniORB through its own request interceptors (`impls/rustorb/src/pi_probe.rs`, `impls/rustorbpy/pi_probe.py`, `impls/rustorbcpp/pi_probe.cc`, `impls/rustorbjava/probe/interop/PiProbe.java`, `impls/rustorbrb/lib/pi_probe.rb`, `impls/jacorb/pi/PiProbe.java`, `impls/omniorbpy/pi_probe.py`, `impls/omniorb-cpp/pi_probe.cc`; see [`docs/portable-interceptors.md`](../docs/portable-interceptors.md)) |
 | `run-ami-probe.sh` | callback AMI from the rustorb Python, C++, Java, .NET, C and Ruby clients to the Echo servers of omniORB C++, omniORBpy, JacORB and rustorb: `sendc_` results, inout and out arguments, a user and a system exception through `ExceptionHolder`, attributes, a nil handler and a call timeout, compared with `expected/ami-probe.txt` (`impls/rustorbpy/ami_probe.py`, `impls/rustorbcpp/ami_probe.cc`, `impls/rustorbjava/probe/interop/AmiProbe.java`, `impls/rustorbrb/lib/ami_probe.rb` and the .NET and C ones, `scripts/ami-pair`; see [`docs/ami.md`](../docs/ami.md)) |
 | `run-orb-ops-probe.sh` | runs `scripts/orb-ops-probe` with omniORBpy and rustorbpy (through the omniORB compatibility package) and compares how `ORB.id`, `register_initial_reference`, `create_policy` and the `CORBA.Object` policy operations behave with `expected/orb-ops-probe-*.txt` |
+| `run-ifr-probe.sh` | starts rustorb-ifr with the data files of `crates/rustorb-ifr/tests/data`, and Echo servers of rustorb, omniORBpy, omniORB C++ and JacORB with and without `-ORBInitRef InterfaceRepository`; the omniORBpy, omniORB C++ and JacORB probes (`impls/omniorbpy/ifr_probe.py`, `impls/omniorb-cpp/ifr_probe.cc`, `impls/jacorb/ifr/IfrProbe.java`) walk the repository through their own IFR stubs, and they and the rustorb probe (`impls/rustorb/src/ifr_probe.rs`) call `_get_interface` on every server; the output is compared with `expected/ifr-probe-*.txt` (see [`docs/interface-repository.md`](../docs/interface-repository.md)) |
 | `run-dynany-probe.sh` | runs the DynAny probe with omniORB C++ (`impls/omniorb-cpp/dynany_probe.cc`), rustorb (`impls/rustorb/src/dynany_probe.rs`), rustorbpy (`impls/rustorbpy/dynany-probe`), rustorbcpp (`impls/rustorbcpp/dynany_probe.cc`) and rustorbjava (`impls/rustorbjava/probe/interop/DynAnyProbe.java`) and compares the output with `expected/dynany-probe-*.txt` (omniORBpy has no DynAny; the bindings share the rustorb file) |
 | `run-poa-probe.sh` | starts the POA probe servers (`impls/omniorbpy/poa-probe-server`, `impls/omniorb-cpp/poa_probe_server`, `impls/rustorb/poa-probe-server`, `impls/rustorbpy/poa-probe-server`, `impls/rustorbcpp/poa-probe-server`, `impls/rustorbjava/poa-probe-server`, `impls/rustorbrb/poa-probe-server` and the .NET and C ones, IDL `idl/PoaProbe.idl`) and runs `scripts/poa-probe` against them, comparing the output with `expected/poa-probe-*.txt` (the servers on the rustorb bindings with the Rust one's) |
 | `run-load.sh` | puts load on each Echo server (omniORB C++, omniORBpy, rustorb in Rust and Python) with the rustorb load client (`impls/rustorb/src/load_client.rs`) and `scripts/load-client` on omniORBpy and rustorbpy: many threads on one connection, strings, many connections, 1 MiB messages; fails on any failed call and records the rates in `out/load.md` (see [`docs/load-testing.md`](../docs/load-testing.md)) |
@@ -79,6 +80,7 @@ interop/run-load.sh --seconds 10               # load on every server, rates in 
 interop/run-load-local.py --idl-parser ../idl_parser  # natively on this machine, results in out/load-local/
 interop/run-dynany-probe.sh
 interop/run-orb-ops-probe.sh
+interop/run-ifr-probe.sh
 IDL_PARSER_DIR=path/to/idl_parser interop/run-pymapping-check.sh
 IDL_PARSER_DIR=path/to/idl_parser interop/run-openrtm.sh
 interop/scripts/golden-compare --all interop/out interop/golden
@@ -488,6 +490,27 @@ specification.
 ```sh
 interop/run-orb-ops-probe.sh               # omniorbpy and rustorbpy
 interop/run-orb-ops-probe.sh --update      # record expected/orb-ops-probe-*.txt again
+```
+
+## Interface Repository probe
+
+`run-ifr-probe.sh` checks that the other ORBs' IFR clients read
+`rustorb-ifr`, and `_get_interface` between every pair of rustorb,
+omniORBpy, omniORB C++ and JacORB (#307). Each of the omniORBpy, omniORB
+C++ and JacORB probes prints every definition with its attributes, then
+the results of a few `Repository` and `InterfaceDef` operations, then
+`_get_interface` on the servers that have an `InterfaceRepository` and on
+those that have none, once with the client's own `InterfaceRepository` and
+once without. The expected files differ where the ORBs do (omniORB's IFR
+stubs have no `dk_LocalInterface`, `long double`, `wchar`, the omniORB
+clients asking their own repository when the server has none, ...);
+[`docs/interface-repository.md`](../docs/interface-repository.md) lists
+the differences.
+
+```sh
+interop/run-ifr-probe.sh                   # omniorbpy, omniorb-cpp, jacorb and rustorb
+interop/run-ifr-probe.sh jacorb
+interop/run-ifr-probe.sh --update          # record expected/ifr-probe-*.txt again
 ```
 
 ## POA and thread model probes
