@@ -1,19 +1,23 @@
 == get_interface
 ifr/rustorb -> IDL:rustorb.org/InteropTest/Echo:1.0
+ifr/rustorbpy -> IDL:rustorb.org/InteropTest/Echo:1.0
 ifr/omniorbpy -> IDL:rustorb.org/InteropTest/Echo:1.0
 ifr/omniorb-cpp -> IDL:rustorb.org/InteropTest/Echo:1.0
 ifr/jacorb -> IDL:rustorb.org/InteropTest/Echo:1.0
 noifr/rustorb INTF_REPOS minor 0x4f4d0001
+noifr/rustorbpy INTF_REPOS minor 0x4f4d0001
 noifr/omniorbpy INTF_REPOS minor 0x41540027
 noifr/omniorb-cpp INTF_REPOS minor 0x41540027
 noifr/jacorb INITIALIZE minor 0x00000000
 == the client has no InterfaceRepository
 == get_interface
 ifr/rustorb -> IDL:rustorb.org/InteropTest/Echo:1.0
+ifr/rustorbpy -> IDL:rustorb.org/InteropTest/Echo:1.0
 ifr/omniorbpy -> IDL:rustorb.org/InteropTest/Echo:1.0
 ifr/omniorb-cpp -> IDL:rustorb.org/InteropTest/Echo:1.0
 ifr/jacorb -> IDL:rustorb.org/InteropTest/Echo:1.0
 noifr/rustorb INTF_REPOS minor 0x4f4d0001
+noifr/rustorbpy INTF_REPOS minor 0x4f4d0001
 noifr/omniorbpy INTF_REPOS minor 0x41540027
 noifr/omniorb-cpp INTF_REPOS minor 0x41540027
 noifr/jacorb INITIALIZE minor 0x00000000

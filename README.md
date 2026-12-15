@@ -36,7 +36,7 @@ OpenRTM-aist-Python unchanged.
   daemon (interoperable with omniNames, with persistence)
 - **Interface Repository**: the `rustorb-ifr` daemon serves the definitions
   of your IDL read-only (data files from `rustorb-idl -bifr`) to any ORB's
-  IFR client
+  IFR client; `_get_interface` in Rust and Python
 - **Asynchronous calls**: callback AMI (`sendc_` and reply handlers) for
   Python, C++ and Java with `rustorb-idl -Wbami`, an optional async API for
   Rust

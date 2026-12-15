@@ -12,6 +12,7 @@ omniORBpy 向けに書いたアプリケーションを、書き換えずに rus
 | `python/omniorb-compat/omniORB/any.py` | `to_any` / `from_any` |
 | `python/omniorb-compat/omniORB/tcInternal.py` | `findType` の型記述子の種類番号（`tv_*`） |
 | `python/omniorb-compat/omniORB/URI.py` | `stringToName` / `nameToString` / `addrAndNameToURI`（#152） |
+| `python/omniorb-compat/omniORB/ir_idl.py` | omniORBpy が IFR のスタブを置く `omniORB.ir_idl`。rustorb の `CORBA` にある IFR のスタブを読み込むだけ（#308、[interface-repository.md](interface-repository.md)） |
 | `python/omniorb-compat/CORBA.py` など | omniORBpy がトップレベルに置く `CORBA`・`PortableServer`・`PortableServer__POA`（rustorb のモジュールを返す） |
 | `python/omniorb-compat/CosNaming*` | `CosNaming` のスタブ（`rustorb-idl -bpython` の生成物を置いたもの。`generate-stubs.sh` で作り直す） |
 | `crates/rustorb-python/src/orb.rs` | `Orb.cdr_marshal` / `cdr_unmarshal`、`register_object_key` |

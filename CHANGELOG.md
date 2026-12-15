@@ -35,6 +35,14 @@ break the API).
   `Orb::create_operation_list(&ObjectRef)` turns an `OperationDef`'s
   parameters into a DII argument list (`rustorb_ifr::client::create_operation_list`
   for the typed stub) (#306).
+- Python: the Interface Repository stubs of the standard mapping in
+  `CORBA` (`CORBA.Repository`, `CORBA.InterfaceDef`, `CORBA.dk_Interface`...,
+  skeletons in `rustorb.CORBA__POA`), generated from rustorb-ifr's IDL and
+  loaded the first time one of their names is used.
+  `Object._get_interface()` returns the object's `InterfaceDef` (it raised
+  `NO_IMPLEMENT`), and `ORB.create_operation_list(oper)` makes the DII
+  `NVList` of an `OperationDef`. The omniORBpy compatibility package has
+  `omniORB.ir_idl` (#308).
 
 ## [0.9.1] - 2026-12-11
 

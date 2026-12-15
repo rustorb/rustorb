@@ -300,6 +300,17 @@ The data files are all its state: to change the definitions, change the
 files and start it again. Operations that would change the repository
 raise `NO_IMPLEMENT`. See [interface-repository.md](interface-repository.md).
 
+A server whose ORB has that initial reference answers `_get_interface()`
+with the object's `InterfaceDef`. In Python, the IFR stubs are in `CORBA`,
+as the standard mapping has them:
+
+```python
+idef = echo._get_interface()                  # a CORBA.InterfaceDef
+for op in idef.describe_interface().operations:
+    print(op.name, [p.name for p in op.parameters])
+args = orb.create_operation_list(idef.lookup("echo_string")._narrow(CORBA.OperationDef))
+```
+
 ## ORB options
 
 Every binding takes the same `-ORB...` options (from the command line, or
@@ -326,8 +337,9 @@ Every binding takes the same `-ORB...` options (from the command line, or
 
 ## What is not there
 
-The CORBA Component Model, the Event and Notification services, the
-Interface Repository, CSIv2 and the C++98 mapping are out of scope. IDL 4
+The CORBA Component Model, the Event and Notification services, writing
+to the Interface Repository, CSIv2 and the C++98 mapping are out of
+scope. IDL 4
 `map` and `@optional` have no GIOP encoding and are rejected. The known
 differences from other ORBs are in
 [interop/known-failures.txt](../interop/known-failures.txt) and the
