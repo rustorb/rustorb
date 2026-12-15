@@ -4,7 +4,7 @@ Dec 7, 2026 · @ysuga · [#301](https://github.com/rustorb/rustorb/issues/301) �
 
 rustorb に CORBA の Interface Repository（IFR、CORBA 3.4 Part 1 の 14 章）を部分的に入れる。IFR は「この ORB で使っている IDL の定義」を CORBA オブジェクトとして公開するサービスで、リポジトリ ID から型や操作の定義を実行時に引ける。これまで rustorb は IFR を対象外にしていて、`_interface` は `INTF_REPOS` を返していた（[corba-compliance.md](corba-compliance.md)）。
 
-この文書は計画と設計である。実装の進み具合は [#301](https://github.com/rustorb/rustorb/issues/301) にある（`rustorb-ifr` クレートは [#304](https://github.com/rustorb/rustorb/issues/304)、下の「実装で決めたこと（#304）」。デーモンは [#305](https://github.com/rustorb/rustorb/issues/305)、下の「デーモン」。コアの `_interface` などは [#306](https://github.com/rustorb/rustorb/issues/306)、下の「実装で決めたこと（#306）」。ほかの ORB との相互接続は [#307](https://github.com/rustorb/rustorb/issues/307)、下の「相互接続で確かめたこと（#307）」）。
+この文書は計画と設計である。実装の進み具合は [#301](https://github.com/rustorb/rustorb/issues/301) にある（`rustorb-ifr` クレートは [#304](https://github.com/rustorb/rustorb/issues/304)、下の「実装で決めたこと（#304）」。デーモンは [#305](https://github.com/rustorb/rustorb/issues/305)、下の「デーモン」。コアの `_interface` などは [#306](https://github.com/rustorb/rustorb/issues/306)、下の「実装で決めたこと（#306）」。ほかの ORB との相互接続は [#307](https://github.com/rustorb/rustorb/issues/307)、下の「相互接続で確かめたこと（#307）」。書き戻しの `rustorb-ifr2idl` は [#309](https://github.com/rustorb/rustorb/issues/309)、下の「実装で決めたこと（#309）」）。
 
 ## 結論
 
@@ -343,6 +343,20 @@ IDL → `-bifr` → 書き戻し → `-bifr` で、同じデータファイル�
 - 片方にしかない定義は食い違いではない。合わせて出す
 
 どちらかを優先して先に進むオプション（`--prefer SOURCE`）は、必要になってから足す。
+
+### 実装で決めたこと（#309）
+
+rustorb-idl の `python/rustorb_idl/ifr2idl.py`。使い方と出力の詳細は rustorb-idl の [docs/ifr2idl.md](https://github.com/rustorb/rustorb-idl/blob/main/docs/ifr2idl.md)。
+
+- **出力先**：`-o DIR` は最上位の module ごとに `<module>.idl`（module の外の定義は `_GlobalIDL.idl`）、`--single FILE` は1ファイル、どちらもなければ標準出力。上の案の「既定は module ごと」は `-o` を付けたときの既定にした
+- **IFR の読み方**：`contents(dk_all, true)` でたどり、定義ごとに `describe` を1回（属性は `ExtAttributeDef::describe_attribute`、valuetype は `ExtValueDef::describe_ext_value`。Ext でない IFR なら例外の一覧は空）。型は TypeCode から作る（ID のある TypeCode は `{"ref": ID}`）。union の `default` はラベルが octet の 0 のもの。ORB への引数は `--orb-arg=-ORB...`
+- **並べ方**：元の順を保ち、使う定義が後ろにあるときだけ前に出す（module は開き直す）。interface・valuetype への参照と、sequence を通した struct・union への参照は前方宣言で足りるものとして扱う
+- **`-o` のファイル**：定義そのものが要るファイルは先頭で、interface・valuetype の参照だけのファイルは前方宣言を書いてファイルの最後で `#include` する。どのファイルからでも単独で通る。互いの定義そのものが要る module は1つのファイルにまとめる
+- **リポジトリ ID**：最上位の module（module の外の定義はその定義）の ID から `#pragma prefix`、それ以外は `#pragma version`（版だけ違う）か `#pragma ID`。prefix は module の中では使わない（中で変えたときの ID の決まり方に頼らない）
+- **名前**：その場所で同じものを指す一番短い名前（基底の interface から見える名前も考える）。idl_parser は value box の型の `::` で始まる名前を読めないので、絶対名は最後の手段にした
+- **食い違い**：比べるのは `file` を除いた構造。interface・valuetype・struct などの `contents` の並び順は比べない（IFR の実装で順が違っても同じとみなす）。struct のメンバーや引数の順は比べる。module もスコープ名と ID が合わなければ食い違い
+- **往復**：golden の IDL（IfrMapping・CosNaming・InteropTest・ValueTest）は `--single` で `file` を除いて同じデータファイルに戻る。並べ替えが要るものと `-o` は、定義の集合が同じになる（最上位の module の順は変わりうる）
+- **稼働中の IFR**：rustorb-idl の CI（rustorb の main に対するジョブ）で、rustorb のネイティブモジュールと `rustorb-ifr` をビルドし、golden のデータファイルを読ませた `rustorb-ifr` から読んだものがファイルから読んだものと同じになることを確かめる
 
 ## テスト
 
