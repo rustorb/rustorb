@@ -1,0 +1,11 @@
+// The service interface of the arm's service port.
+#include "BasicTypes.idl"
+module SimpleService {
+  typedef sequence<string> EchoList;
+  interface MyService {
+    string echo(in string msg);
+    EchoList get_echo_history();
+    void set_value(in float value);
+    float get_value();
+  };
+};

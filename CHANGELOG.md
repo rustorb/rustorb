@@ -7,6 +7,8 @@ break the API).
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-15
+
 ### Added
 
 - `rustorb-ifr`: a read-only Interface Repository. `Model` reads and merges
@@ -53,6 +55,11 @@ break the API).
   `_get_interface` and `create_operation_list` are templates on them).
   Java's `_get_interface_def()` and `create_operation_list` used to raise
   `NO_IMPLEMENT`.
+- `examples/ifr`: two robots, each with its own Interface Repository, and
+  a central tool that has none of their IDL: it resolves the repository IDs
+  of OpenRTM-style ports (data types, service interfaces) through the
+  robots' repositories, calls a service port through the DII and merges
+  the robots' IDL with `rustorb-ifr2idl` (#311).
 
 ### Changed
 
@@ -831,7 +838,8 @@ omniORBpy, and valuetypes in JacORB on Java 17).
   cycles; Java relies on the GC) (#85)
 - On Windows the read path of #66 / #67 falls back to the I/O task (#86)
 
-[Unreleased]: https://github.com/rustorb/rustorb/compare/v0.9.1...HEAD
+[Unreleased]: https://github.com/rustorb/rustorb/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/rustorb/rustorb/compare/v0.9.1...v0.10.0
 [0.9.1]: https://github.com/rustorb/rustorb/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/rustorb/rustorb/compare/v0.8.2...v0.9.0
 [0.8.2]: https://github.com/rustorb/rustorb/compare/v0.8.1...v0.8.2

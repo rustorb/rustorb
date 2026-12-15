@@ -234,9 +234,9 @@ or `bin/rustorb_ffi.dll` in `rustorb-native`) from the GitHub release
 
 ```sh
 rustorb-idl -bjava -C gen Echo.idl
-javac --release 22 -cp rustorb-0.9.1.jar -d classes Server.java Client.java $(find gen -name '*.java')
+javac --release 22 -cp rustorb-0.10.0.jar -d classes Server.java Client.java $(find gen -name '*.java')
 java --enable-native-access=ALL-UNNAMED -Drustorb.ffi.library=/path/to/librustorb_ffi.so \
-     -cp rustorb-0.9.1.jar:classes Server -ORBInitRef NameService=corbaloc::localhost:2809/NameService
+     -cp rustorb-0.10.0.jar:classes Server -ORBInitRef NameService=corbaloc::localhost:2809/NameService
 ```
 
 ```java
@@ -310,6 +310,12 @@ for op in idef.describe_interface().operations:
     print(op.name, [p.name for p in op.parameters])
 args = orb.create_operation_list(idef.lookup("echo_string")._narrow(CORBA.OperationDef))
 ```
+
+`rustorb-ifr2idl` (in the `rustorb-idl` package) goes the other way: it reads
+one or more repositories and writes IDL to generate stubs from. The example in
+[examples/ifr](../examples/ifr) puts it together: two robots, each with its
+own repository, and a central tool that learns their port types through them,
+calls a service port through the DII and merges their IDL.
 
 ## ORB options
 

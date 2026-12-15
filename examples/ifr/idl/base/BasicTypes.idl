@@ -1,0 +1,16 @@
+// A few of the data types that OpenRTM-aist's data ports carry, with the
+// same repository IDs (IDL:RTC/TimedLong:1.0 ...). Each robot installs the
+// IDL it uses; both robots of the example have this file.
+#ifndef EXAMPLE_BASIC_TYPES_IDL
+#define EXAMPLE_BASIC_TYPES_IDL
+module RTC {
+  struct Time {
+    unsigned long sec;
+    unsigned long nsec;
+  };
+  struct TimedLong {
+    Time tm;
+    long data;
+  };
+};
+#endif

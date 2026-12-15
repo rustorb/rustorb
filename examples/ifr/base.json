@@ -1,0 +1,9 @@
+{
+  "rtc": "Base0",
+  "ports": [
+    {"name": "Base0.velocity", "port_type": "DataInPort",
+     "dataport.data_type": "IDL:RTC/TimedVelocity2D:1.0"},
+    {"name": "Base0.bumper", "port_type": "DataOutPort",
+     "dataport.data_type": "IDL:RTC/TimedLong:1.0"}
+  ]
+}

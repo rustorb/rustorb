@@ -1,0 +1,13 @@
+// The mobile base's velocity command, a data type of its own.
+#include "BasicTypes.idl"
+module RTC {
+  struct Velocity2D {
+    double vx;
+    double vy;
+    double va;
+  };
+  struct TimedVelocity2D {
+    Time tm;
+    Velocity2D data;
+  };
+};
