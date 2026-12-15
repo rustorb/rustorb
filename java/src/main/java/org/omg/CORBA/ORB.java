@@ -209,9 +209,26 @@ public abstract class ORB {
         return org.rustorb.Dii.createList();
     }
 
-    /** rustorb has no interface repository: NO_IMPLEMENT. */
+    /**
+     * The parameters of an Interface Repository operation (an OperationDef):
+     * one NamedValue per parameter, in order, with its name, mode (ARG_IN,
+     * ARG_OUT, ARG_INOUT) and an any of its type without a value.
+     */
     public NVList create_operation_list(Object oper) {
-        throw new NO_IMPLEMENT();
+        if (oper == null) {
+            throw new BAD_PARAM(0, CompletionStatus.COMPLETED_NO);
+        }
+        OperationDef op = oper instanceof OperationDef ? (OperationDef) oper
+                : OperationDefHelper.unchecked_narrow(oper);
+        NVList list = create_list(0);
+        for (ParameterDescription p : op.params()) {
+            int flags = p.mode == ParameterMode.PARAM_OUT ? ARG_OUT.value
+                    : p.mode == ParameterMode.PARAM_INOUT ? ARG_INOUT.value : ARG_IN.value;
+            Any value = create_any();
+            value.type(p.type);
+            list.add_value(p.name, value, flags);
+        }
+        return list;
     }
 
     public NamedValue create_named_value(String s, Any any, int flags) {

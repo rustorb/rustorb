@@ -78,6 +78,20 @@ final class ObjectDelegateImpl extends Delegate {
         }
     }
 
+    /**
+     * Sends _interface: the target's InterfaceDef in its Interface
+     * Repository (narrow it with org.omg.CORBA.InterfaceDefHelper). The
+     * server raises INTF_REPOS when it has none.
+     */
+    @Override
+    public org.omg.CORBA.Object get_interface_def(org.omg.CORBA.Object self) {
+        try {
+            return ObjectStub.of(Native.objectGetInterface(handle()), orb);
+        } finally {
+            Reference.reachabilityFence(this);
+        }
+    }
+
     @Override
     public boolean is_equivalent(org.omg.CORBA.Object self, org.omg.CORBA.Object rhs) {
         if (rhs == null) {

@@ -21,6 +21,7 @@ require "rustorb/values"
 require "rustorb/messaging"
 require "rustorb/cdr"
 require "rustorb/pi"
+require "rustorb/ir"
 
 module CORBA
   # The names RCLM gives the bases of generated structs and unions.

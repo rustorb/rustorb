@@ -159,7 +159,7 @@ jobs:
       - run: mvn -B -f java/pom.xml -Dpython=python verify
       - name: Check that Ffi.java is up to date with rustorb.h
         run: python java/tools/gen-ffi.py --check
-      - name: Check that the committed CosNaming and Messaging stubs are up to date
+      - name: Check that the committed CosNaming, Messaging and Interface Repository stubs are up to date
         if: runner.os == 'Linux'
         run: java/generate-stubs.sh && git diff --exit-code -- java
 
@@ -185,7 +185,7 @@ jobs:
       - run: dotnet test dotnet/tests/Rustorb.Tests -p:Python=python
       - name: Check that Ffi.g.cs is up to date with rustorb.h
         run: python dotnet/tools/gen-pinvoke.py --check
-      - name: Check that the committed CosNaming stubs are up to date
+      - name: Check that the committed CosNaming and Interface Repository stubs are up to date
         if: runner.os == 'Linux'
         run: dotnet/generate-stubs.sh && git diff --exit-code -- dotnet
 
@@ -261,9 +261,9 @@ jobs:
       # runs ruby/test.
       - run: rake
         working-directory: ruby
-      - name: Check that the committed CosNaming code is up to date
+      - name: Check that the committed CosNaming and Interface Repository code is up to date
         if: runner.os == 'Linux' && matrix.ruby == '3.4'
-        run: rake cos_naming && git diff --exit-code -- lib
+        run: rake cos_naming ir && git diff --exit-code -- lib
         working-directory: ruby
 
   docs:

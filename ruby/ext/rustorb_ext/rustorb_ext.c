@@ -683,6 +683,29 @@ static VALUE ref_is_a(VALUE self, VALUE id) { return ref_call(self, is_a_nogvl, 
 static VALUE ref_non_existent(VALUE self) { return ref_call(self, non_existent_nogvl, Qnil); }
 static VALUE ref_validate_connection(VALUE self) { return ref_call(self, validate_nogvl, Qnil); }
 
+struct get_interface_op {
+  rorb_object* obj;
+  rorb_object* result;
+  rorb_status st;
+  rorb_exception exc;
+};
+
+static void* get_interface_nogvl(void* p) {
+  struct get_interface_op* o = p;
+  o->st = rorb_object_get_interface(o->obj, &o->result, &o->exc);
+  return NULL;
+}
+
+/* Object::_get_interface: the InterfaceDef reference, or nil. */
+static VALUE ref_get_interface(VALUE self) {
+  struct get_interface_op o;
+  memset(&o, 0, sizeof o);
+  o.obj = OBJ(self);
+  blocking(get_interface_nogvl, &o);
+  if (o.st != RORB_OK) raise_status(o.st, &o.exc);
+  return o.result ? W_OBJ(o.result) : Qnil;
+}
+
 static VALUE ref_equivalent(VALUE self, VALUE other) {
   return rorb_object_is_equivalent(OBJ(self), OBJ(other)) ? Qtrue : Qfalse;
 }
@@ -3794,6 +3817,7 @@ void Init_rustorb_ext(void) {
   cRef = handle_class("Ref");
   DEF(cRef, "is_a", ref_is_a, 1);
   DEF(cRef, "non_existent", ref_non_existent, 0);
+  DEF(cRef, "get_interface", ref_get_interface, 0);
   DEF(cRef, "validate_connection", ref_validate_connection, 0);
   DEF(cRef, "equivalent", ref_equivalent, 1);
   DEF(cRef, "hash_value", ref_hash, 1);

@@ -27,6 +27,14 @@ inline Boolean Object::_non_existent() {
   return r != 0;
 }
 
+template <typename T> T* Object::_get_interface() {
+  if (!handle_) throw NO_IMPLEMENT(0, COMPLETED_NO);
+  rorb_object* r = nullptr;
+  rustorb::classic::Exc exc;
+  rustorb::classic::check(rorb_object_get_interface(handle_, &r, &exc), exc);
+  return T::_rorb_from_handle(r);
+}
+
 inline Boolean Object::_is_equivalent(Object_ptr other) {
   if (other == this) return true;
   if (!other || !handle_ || !other->handle_) return false;
@@ -178,6 +186,13 @@ class ORB : public virtual Object {
   // The DII (detail/dii.h).
   typedef Sequence<ObjVar<Request>> RequestSeq;
   void create_list(Long count, ObjOut<NVList> new_list);
+  // The parameters of an Interface Repository operation (a
+  // CORBA::OperationDef of the stubs generated from
+  // InterfaceRepository.idl): one item per parameter with its name, mode
+  // and an any of its type without a value.
+  template <typename T = OperationDef>
+  void create_operation_list(typename std::common_type<T>::type* oper,
+                             ObjOut<NVList> new_list);
   void create_named_value(ObjOut<NamedValue> nv);
   void create_exception_list(ObjOut<ExceptionList> list);
   void create_environment(ObjOut<Environment> env);

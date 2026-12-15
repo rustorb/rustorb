@@ -282,8 +282,55 @@ target_include_directories(test_leak PRIVATE
 target_link_libraries(test_leak PRIVATE rustorb)
 target_compile_options(test_leak PRIVATE ${RUSTORB_WARNINGS})
 add_test(NAME leak COMMAND test_leak)
+# The Interface Repository (docs/interface-repository.md): the stubs of
+# InterfaceRepository.idl, Object::_get_interface and
+# ORB::create_operation_list against the rustorb-ifr daemon, which
+# tests/with_ifr.py starts (RUSTORB_IFR names a built one; the default is
+# built with cargo).
+set(RUSTORB_IFR "" CACHE FILEPATH "the rustorb-ifr daemon for the IFR tests (default: built with cargo)")
+if(RUSTORB_IFR)
+  add_custom_target(rustorb_ifr_build)
+else()
+  find_program(CARGO cargo REQUIRED)
+  set(RUSTORB_IFR "${RUSTORB_ROOT}/target/release/rustorb-ifr${CMAKE_EXECUTABLE_SUFFIX}")
+  add_custom_target(rustorb_ifr_build ALL
+    COMMAND "${CARGO}" build --release --locked -p rustorb-ifr --bin rustorb-ifr
+            --manifest-path "${RUSTORB_ROOT}/Cargo.toml"
+    BYPRODUCTS "${RUSTORB_IFR}"
+    COMMENT "Building rustorb-ifr with cargo"
+    VERBATIM)
+  add_dependencies(rustorb_ifr_build rustorb_ffi_build)
+endif()
+set(IFR_IDL "${RUSTORB_ROOT}/crates/rustorb-ifr/idl/InterfaceRepository.idl")
+set(IFR_DATA "${RUSTORB_ROOT}/crates/rustorb-ifr/tests/data")
+set(WITH_IFR "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/with_ifr.py"
+    "${RUSTORB_IFR}" "${IFR_DATA}")
+rustorb_idl_generate(IFR_SOURCES "${IFR_IDL}")
+add_executable(test_ifr tests/test_ifr.cc ${IFR_SOURCES} ${INTEROP_SOURCES})
+target_include_directories(test_ifr PRIVATE
+  "${CMAKE_CURRENT_BINARY_DIR}/idl" "${RUSTORB_ROOT}/interop/impls/rustorbcpp")
+target_link_libraries(test_ifr PRIVATE rustorb)
+target_compile_options(test_ifr PRIVATE ${RUSTORB_WARNINGS})
+add_dependencies(test_ifr rustorb_ifr_build)
+add_test(NAME ifr COMMAND ${WITH_IFR} $<TARGET_FILE:test_ifr>)
+# ...and the same in the classic mapping (-bcxx).
+add_custom_command(
+  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/idl/InterfaceRepositoryRC.h"
+         "${CMAKE_CURRENT_BINARY_DIR}/idl/InterfaceRepositoryRC.cc"
+  COMMAND "${CMAKE_COMMAND}" -E env "PYTHONPATH=${RUSTORB_IDL_PYTHONPATH}"
+          "${Python3_EXECUTABLE}" -m rustorb_idl -bcxx -C "${CMAKE_CURRENT_BINARY_DIR}/idl" "${IFR_IDL}"
+  DEPENDS "${IFR_IDL}" ${RUSTORB_IDL_GENERATOR}
+  COMMENT "rustorb-idl -bcxx InterfaceRepository.idl"
+  VERBATIM)
+add_executable(test_classic_ifr classic/tests/test_ifr.cc
+  "${CMAKE_CURRENT_BINARY_DIR}/idl/InterfaceRepositoryRC.cc")
+target_include_directories(test_classic_ifr PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/idl")
+target_link_libraries(test_classic_ifr PRIVATE rustorb)
+target_compile_options(test_classic_ifr PRIVATE ${RUSTORB_WARNINGS})
+add_dependencies(test_classic_ifr rustorb_ifr_build)
+add_test(NAME classic_ifr COMMAND ${WITH_IFR} $<TARGET_FILE:test_classic_ifr>)
 set_tests_properties(mapping ami poa interop any value dynany orb_ops pi dii leak classic_runtime
-                     classic_generated classic_dii
+                     classic_generated classic_dii ifr classic_ifr
                      PROPERTIES TIMEOUT 120)
 if(RUSTORB_SANITIZE MATCHES "address")
   # The servant of this one receives and returns valuetype graphs with

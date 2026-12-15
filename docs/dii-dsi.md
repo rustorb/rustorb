@@ -44,7 +44,7 @@
 - サーバントがリストにないユーザー例外を投げたときは、クライアントで `UNKNOWN`（minor `UNLISTED_USER_EXCEPTION`）にする
 - POA に登録するときのリポジトリ ID は `_primary_interface(None, None)` から取る
 - `get_next_response` は deferred の要求を1ミリ秒ごとに見て回る（応答の届いた順の通知は持たない）
-- コンテキスト（`ctx`・`ctxlist`）は扱わない。`ServerRequest.ctx()` と `orb.create_operation_list`（インターフェースリポジトリが要る）は `NO_IMPLEMENT`
+- コンテキスト（`ctx`・`ctxlist`）は扱わない。`ServerRequest.ctx()` は `NO_IMPLEMENT`。`orb.create_operation_list` は Interface Repository の `OperationDef` から `NVList` を作る（[interface-repository.md](interface-repository.md)）
 
 ## C ABI（`rustorb.h`）
 
@@ -131,7 +131,7 @@ OpenRTM-aist が使う従来型の C++ マッピング（[openrtm-cpp.md](openrt
 - DSI のサーバントの `invoke` が投げた `SystemException` はそのまま応答になる（完了状態も例外のもの）。その他の例外は `UNKNOWN`（minor 0、COMPLETED_MAYBE）
 - POA に登録するときのリポジトリ ID は `_all_interfaces(null, null)` の最初のもの（静的なサーバントと同じ）
 - ローカルなオブジェクト（`LocalObject`）の `_request` / `_create_request` は `NO_IMPLEMENT`（minor 4）
-- コンテキスト（`ctx` が null でない、または空でない `ctxlist` の `_create_request`、`Request.ctx()`、`ServerRequest.ctx()`）と `get_default_context`、`create_operation_list` は `NO_IMPLEMENT`
+- コンテキスト（`ctx` が null でない、または空でない `ctxlist` の `_create_request`、`Request.ctx()`、`ServerRequest.ctx()`）と `get_default_context` は `NO_IMPLEMENT`。`create_operation_list` は Interface Repository の `OperationDef` から `NVList` を作る（[interface-repository.md](interface-repository.md)）
 - valuetype：C++ と同じく、Any は値を参照で持ち、引数どうしの共有が保たれる（[#164](https://github.com/rustorb/rustorb/issues/164)）
 
 ## .NET（`Corba`・`PortableServer`）

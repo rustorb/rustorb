@@ -86,6 +86,9 @@
                 <argument>--locked</argument>
                 <argument>-p</argument>
                 <argument>rustorb-ffi</argument>
+                <!-- The rustorb-ifr daemon, for IfrTest. -->
+                <argument>-p</argument>
+                <argument>rustorb-ifr</argument>
                 <argument>--manifest-path</argument>
                 <argument>${rustorb.root}/Cargo.toml</argument>
               </arguments>
@@ -189,6 +192,7 @@
           <argLine>-Djava.library.path=${rustorb.root}/target/debug --enable-native-access=ALL-UNNAMED</argLine>
           <systemPropertyVariables>
             <rustorb.ffi.library>${rustorb.ffi.library}</rustorb.ffi.library>
+            <rustorb.root>${rustorb.root}</rustorb.root>
           </systemPropertyVariables>
         </configuration>
       </plugin>

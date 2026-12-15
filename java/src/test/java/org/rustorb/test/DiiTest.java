@@ -221,7 +221,9 @@ class DiiTest {
             assertThrows(NO_IMPLEMENT.class,
                     () -> obj._create_request(null, "divide", args, result, exc, ctxs));
             assertThrows(NO_IMPLEMENT.class, orb::get_default_context);
-            assertThrows(NO_IMPLEMENT.class, () -> orb.create_operation_list(obj));
+            // create_operation_list wants an OperationDef (IfrTest): the
+            // Echo does not have its _get_params.
+            assertThrows(org.omg.CORBA.BAD_OPERATION.class, () -> orb.create_operation_list(obj));
         }
     }
 

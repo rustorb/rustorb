@@ -45,10 +45,9 @@
   TYPE NAME##_{};
 
 // ---------------------------------------------------------------------------
-// CORBA::ParameterMode, Dynamic
+// Dynamic (CORBA::ParameterMode is in <rustorb/corba.h>)
 
 namespace CORBA {
-enum class ParameterMode : uint32_t { PARAM_IN, PARAM_OUT, PARAM_INOUT };
 using StringSeq = std::vector<std::string>;
 }  // namespace CORBA
 

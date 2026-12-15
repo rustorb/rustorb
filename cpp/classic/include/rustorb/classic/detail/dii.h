@@ -675,6 +675,20 @@ inline void ORB::create_list(Long count, NVList_out new_list) {
   if (count < 0) throw BAD_PARAM(0, COMPLETED_NO);
   new_list = new NVList;
 }
+template <typename T>
+void ORB::create_operation_list(typename std::common_type<T>::type* oper,
+                                NVList_out new_list) {
+  if (!oper) throw BAD_PARAM(0, COMPLETED_NO);
+  std::unique_ptr<std::remove_pointer_t<decltype(oper->params())>> params(oper->params());
+  NVList_var list = new NVList;
+  for (ULong i = 0; i < params->length(); ++i) {
+    const auto& p = (*params)[i];
+    // ParameterMode: PARAM_IN, PARAM_OUT, PARAM_INOUT.
+    Flags flags = p.mode == 1 ? ARG_OUT : p.mode == 2 ? ARG_INOUT : ARG_IN;
+    list->add_value(p.name, Any(p.type.in(), nullptr), flags);
+  }
+  new_list = list._retn();
+}
 inline void ORB::create_named_value(NamedValue_out nv) { nv = new NamedValue("", new Any, 0); }
 inline void ORB::create_exception_list(ExceptionList_out list) { list = new ExceptionList; }
 inline void ORB::create_environment(Environment_out env) { env = new Environment; }

@@ -423,6 +423,11 @@ class TypeCode;
 typedef TypeCode* TypeCode_ptr;
 class Policy;
 typedef Policy* Policy_ptr;
+// The Interface Repository: the classes are in the stubs generated from
+// InterfaceRepository.idl of rustorb-idl (docs/interface-repository.md),
+// which Object::_get_interface and ORB::create_operation_list need.
+class InterfaceDef;
+class OperationDef;
 
 // The base of object references. A reference is reference counted: nil is
 // the null pointer, _duplicate adds a reference and release drops one.
@@ -453,6 +458,12 @@ class Object {
   ULong _hash(ULong maximum);
   // Whether this is a local object (no core handle).
   virtual Boolean _is_local() const { return handle_ == nullptr; }
+  // Sends _interface: the target's InterfaceDef in its Interface
+  // Repository (the server raises INTF_REPOS when it has none). T is
+  // CORBA::InterfaceDef, from the stubs generated from
+  // InterfaceRepository.idl: include them where it is called. Local
+  // objects raise NO_IMPLEMENT.
+  template <typename T = InterfaceDef> T* _get_interface();
 
   // The DII (detail/dii.h).
   Request_ptr _request(const char* operation);

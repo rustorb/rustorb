@@ -15,7 +15,7 @@ issue #39。標準の `CORBA::ORB` と `CORBA::Object` の操作のうち、ま�
 | `Object::get_policy` / `get_client_policy` / `set_policy_overrides` / `get_policy_overrides` / `validate_connection` | なし | 全言語 |
 | `PolicyManager`（`ORBPolicyManager`）/ `PolicyCurrent` | なし | 全言語 |
 
-DII の `create_list`・`create_named_value`・`create_exception_list`・`send_multiple_requests_*`・`poll_next_response`・`get_next_response` は [dii-dsi.md](dii-dsi.md)（#44、C++ は #155）。入れなかったもの：`get_default_context`（`NO_IMPLEMENT`）、`Object::get_domain_managers`（ドメインの仕組みがない）。`create_operation_list` と `get_interface` は、Interface Repository ができてから Rust に入れた（#306、[interface-repository.md](interface-repository.md)。Python は #308、ほかの言語は #310）。
+DII の `create_list`・`create_named_value`・`create_exception_list`・`send_multiple_requests_*`・`poll_next_response`・`get_next_response` は [dii-dsi.md](dii-dsi.md)（#44、C++ は #155）。入れなかったもの：`get_default_context`（`NO_IMPLEMENT`）、`Object::get_domain_managers`（ドメインの仕組みがない）。`create_operation_list` と `get_interface` は、Interface Repository ができてから Rust に入れた（#306、[interface-repository.md](interface-repository.md)。Python は #308、C++・Java・Ruby・.NET は #310）。
 
 ## API
 

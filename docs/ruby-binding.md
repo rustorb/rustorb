@@ -161,6 +161,10 @@ POA・POAManager・Current・ORB・TypeCode の例外は `PortableServer::POA::O
 
 gem の配布（`librustorb_ffi` の同梱）は [#189](https://github.com/rustorb/rustorb/issues/189) で行う。
 
+## Interface Repository
+
+IFR のクラス（`CORBA::Repository`、`CORBA::InterfaceDef` など、スケルトンは `POA::CORBA::*`）は `lib/rustorb/ir/`（`rake ir` で生成）にあり、最初に名前を使ったときに読み込む。`obj._get_interface` が `CORBA::InterfaceDef` を返し、`orb.create_operation_list(op)` が DII の `CORBA::NVList` を返す。設計は [interface-repository.md](interface-repository.md) の「実装で決めたこと（#310）」。
+
 ## テスト
 
 - `ruby/test`（`cd ruby && rake`）。cargo で `librustorb_ffi` を作り、拡張をビルドし、`rustorb-idl -bruby` でテスト用 IDL のコードを作って minitest を流す。`RUSTORB_IDL` で生成器のコマンドを変えられる
