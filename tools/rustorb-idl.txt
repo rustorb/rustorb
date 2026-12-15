@@ -6,7 +6,5 @@
 # To try a rustorb-idl checkout instead, set RUSTORB_IDL_DIR to it (and
 # IDL_PARSER_DIR to an idl_parser checkout if needed); the scripts put
 # $RUSTORB_IDL_DIR/python first on PYTHONPATH.
-# TEMPORARY (rustorb#310): the rustorb-idl commit of rustorb/rustorb-idl#33,
-# until a rustorb-idl release has it.
-rustorb-idl @ git+https://github.com/rustorb/rustorb-idl@60fcbe4a364a3583f9acbd4f8a80ea7ef9e50ded#subdirectory=python
+rustorb-idl==0.10.0
 idl_parser==0.6.2

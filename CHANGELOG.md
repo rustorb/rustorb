@@ -63,6 +63,8 @@ break the API).
 
 ### Changed
 
+- rustorb-idl 0.10.0 (`tools/rustorb-idl.txt`), with `-bifr`,
+  `rustorb-ifr2idl` and the Interface Repository IDL in `--idl-dir`.
 - C++11, .NET: `CORBA::StructMember`, `UnionMember` and `ValueMember` have
   the members of the IDL structs (`type_def`; `id`, `defined_in`,
   `version` for `ValueMember`) and their accessors, as the Interface
