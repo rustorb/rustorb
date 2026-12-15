@@ -310,6 +310,30 @@ namespace Corba
 
         public NVList create_list(int count) => new NVList();
 
+        /// <summary>The parameters of an Interface Repository operation (an
+        /// OperationDef): one NamedValue per parameter, in order, with its
+        /// name, mode (ARG_IN, ARG_OUT, ARG_INOUT) and an any of its type
+        /// without a value.</summary>
+        public NVList create_operation_list(IOperationDef? oper)
+        {
+            if (oper is null)
+            {
+                throw new BAD_PARAM("create_operation_list of nil", 0, CompletionStatus.COMPLETED_NO);
+            }
+            var list = new NVList();
+            foreach (var p in oper.@params)
+            {
+                uint flags = p.mode switch
+                {
+                    ParameterMode.PARAM_OUT => Constants.ARG_OUT,
+                    ParameterMode.PARAM_INOUT => Constants.ARG_INOUT,
+                    _ => Constants.ARG_IN,
+                };
+                list.add_value(p.name, new Any { type = p.type }, flags);
+            }
+            return list;
+        }
+
         public NamedValue create_named_value(string name, Any value, uint flags) => new NamedValue(name, value, flags);
 
         public ExceptionList create_exception_list() => new ExceptionList();
@@ -496,18 +520,29 @@ namespace Corba
         }
     }
 
-    /// <summary>CORBA::StructMember (type_def is not kept: there is no
-    /// interface repository).</summary>
+    /// <summary>CORBA::StructMember, the members of create_struct_tc and
+    /// create_exception_tc. The Interface Repository's too: the stubs
+    /// generated from InterfaceRepository.idl leave the class to the
+    /// runtime. type_def, an Interface Repository object, may be null.</summary>
     public class StructMember
     {
         public string name { get; set; } = "";
         public TypeCode type { get; set; } = Rustorb.TypeCodes.Simple(TCKind.tk_null);
+        public IIDLType? type_def { get; set; }
         public StructMember() { }
+        public StructMember(StructMember other) : this(other.name, other.type, other.type_def) { }
         public StructMember(string name, TypeCode type) { this.name = name; this.type = type; }
+        public StructMember(string name, TypeCode type, IIDLType? type_def)
+        {
+            this.name = name;
+            this.type = type;
+            this.type_def = type_def;
+        }
     }
 
-    /// <summary>CORBA::ValueMember (id, defined_in, version and type_def are
-    /// not kept: there is no interface repository).</summary>
+    /// <summary>CORBA::ValueMember, the members of create_value_tc (which
+    /// uses name, type and access). Like StructMember, also the Interface
+    /// Repository's.</summary>
     public class ValueMember
     {
         public string name { get; set; } = "";
@@ -515,10 +550,24 @@ namespace Corba
         public string defined_in { get; set; } = "";
         public string version { get; set; } = "";
         public TypeCode type { get; set; } = Rustorb.TypeCodes.Simple(TCKind.tk_null);
+        public IIDLType? type_def { get; set; }
         /// <summary>Constants.PRIVATE_MEMBER or Constants.PUBLIC_MEMBER.</summary>
         public short access { get; set; }
         public ValueMember() { }
+        public ValueMember(ValueMember other)
+            : this(other.name, other.id, other.defined_in, other.version, other.type, other.type_def, other.access) { }
         public ValueMember(string name, TypeCode type, short access) { this.name = name; this.type = type; this.access = access; }
+        public ValueMember(string name, string id, string defined_in, string version, TypeCode type,
+                           IIDLType? type_def, short access)
+        {
+            this.name = name;
+            this.id = id;
+            this.defined_in = defined_in;
+            this.version = version;
+            this.type = type;
+            this.type_def = type_def;
+            this.access = access;
+        }
     }
 
     /// <summary>The constants of the CORBA module (IDL4 to C#: a Constants
@@ -533,13 +582,24 @@ namespace Corba
         public const short PUBLIC_MEMBER = 1;
     }
 
-    /// <summary>CORBA::UnionMember.</summary>
+    /// <summary>CORBA::UnionMember, the members of create_union_tc: label is
+    /// an any of the discriminator type, or the octet 0 for the default
+    /// member. Like StructMember, also the Interface Repository's.</summary>
     public class UnionMember
     {
         public string name { get; set; } = "";
         public Any label { get; set; } = new Any();
         public TypeCode type { get; set; } = Rustorb.TypeCodes.Simple(TCKind.tk_null);
+        public IIDLType? type_def { get; set; }
         public UnionMember() { }
+        public UnionMember(UnionMember other) : this(other.name, other.label, other.type, other.type_def) { }
         public UnionMember(string name, Any label, TypeCode type) { this.name = name; this.label = label; this.type = type; }
+        public UnionMember(string name, Any label, TypeCode type, IIDLType? type_def)
+        {
+            this.name = name;
+            this.label = label;
+            this.type = type;
+            this.type_def = type_def;
+        }
     }
 }

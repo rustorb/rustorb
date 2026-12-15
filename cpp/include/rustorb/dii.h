@@ -475,6 +475,22 @@ inline object_reference<NVList> ORB::create_list(int32_t count) {
   return make_reference<NVList>();
 }
 
+template <typename T>
+object_reference<NVList> ORB::create_operation_list(const object_reference<T>& oper) {
+  if (!oper) throw BAD_PARAM(0, CompletionStatus::COMPLETED_NO);
+  auto list = make_reference<NVList>();
+  for (const auto& p : oper->params()) {
+    Flags flags = ARG_IN;
+    if (p.mode() == std::decay_t<decltype(p.mode())>::PARAM_OUT) {
+      flags = ARG_OUT;
+    } else if (p.mode() == std::decay_t<decltype(p.mode())>::PARAM_INOUT) {
+      flags = ARG_INOUT;
+    }
+    list->add_value(p.name(), rustorb::detail::typed_any(p.type()), flags);
+  }
+  return list;
+}
+
 inline object_reference<NamedValue> ORB::create_named_value() {
   return make_reference<NamedValue>("", Any(), 0);
 }

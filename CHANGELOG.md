@@ -43,6 +43,27 @@ break the API).
   `NO_IMPLEMENT`), and `ORB.create_operation_list(oper)` makes the DII
   `NVList` of an `OperationDef`. The omniORBpy compatibility package has
   `omniORB.ir_idl` (#308).
+- C++, Java, Ruby and .NET: the Interface Repository (#310).
+  `Object::_get_interface` returns the object's `InterfaceDef` and
+  `ORB::create_operation_list` makes the DII `NVList` of an `OperationDef`
+  (C ABI: `rorb_object_get_interface`). Java (`org.omg.CORBA`), Ruby
+  (`CORBA`, loaded on first use) and .NET (namespace `Corba`) have the IFR
+  stubs in their runtime; C++ programs generate them from
+  `$(rustorb-idl --idl-dir)/InterfaceRepository.idl` (C++11 and classic;
+  `_get_interface` and `create_operation_list` are templates on them).
+  Java's `_get_interface_def()` and `create_operation_list` used to raise
+  `NO_IMPLEMENT`.
+
+### Changed
+
+- C++11, .NET: `CORBA::StructMember`, `UnionMember` and `ValueMember` have
+  the members of the IDL structs (`type_def`; `id`, `defined_in`,
+  `version` for `ValueMember`) and their accessors, as the Interface
+  Repository stubs use them; the existing constructors stay. C++11
+  `CORBA::ParameterMode` moved from `<rustorb/pi.h>` to `<rustorb/corba.h>`.
+  Java's `StructMember`, `UnionMember`, `ValueMember`, `IDLType`,
+  `PRIVATE_MEMBER` and `PUBLIC_MEMBER` are the generated classes (same
+  fields; `IDLType` is now the IFR interface).
 
 ## [0.9.1] - 2026-12-11
 

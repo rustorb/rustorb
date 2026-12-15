@@ -95,6 +95,23 @@ pub unsafe extern "C" fn rorb_object_non_existent(
     })
 }
 
+/// `Object::_get_interface`: sends `_interface` and gives the target's
+/// `InterfaceDef` (NULL for a nil reference).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rorb_object_get_interface(
+    obj: *mut ObjectRef,
+    result: *mut *mut ObjectRef,
+    exc: *mut Exception,
+) -> Status {
+    guard(exc, || match unsafe { &*obj }.get_interface() {
+        Ok(v) => {
+            unsafe { *result = crate::orb::object_handle(v) };
+            OK
+        }
+        Err(e) => unsafe { set_system(exc, &system(e)) },
+    })
+}
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rorb_object_is_equivalent(a: *mut ObjectRef, b: *mut ObjectRef) -> i32 {
     match (unsafe { a.as_ref() }, unsafe { b.as_ref() }) {

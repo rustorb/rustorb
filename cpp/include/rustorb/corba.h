@@ -836,6 +836,16 @@ class NVList;
 class NamedValue;
 class ExceptionList;
 class Context;
+
+// The Interface Repository (CORBA 3.4 Part 1, chapter 14): the classes are
+// in the stubs generated from InterfaceRepository.idl of rustorb-idl
+// (docs/interface-repository.md), which Object::_get_interface and
+// ORB::create_operation_list need.
+class InterfaceDef;
+class OperationDef;
+// Also the Interface Repository's (the generated stubs leave it to the
+// runtime), and Dynamic::Parameter's.
+enum class ParameterMode : uint32_t { PARAM_IN, PARAM_OUT, PARAM_INOUT };
 class ContextList;
 class ServerRequest;
 using PolicyList = std::vector<object_reference<Policy>>;
@@ -891,6 +901,14 @@ class Object : public virtual AbstractBase {
   virtual bool _validate_connection(PolicyList& inconsistent_policies);
   // The repository id in the IOR (may be empty).
   std::string _rorb_type_id() const;
+  // Sends _interface: the target's InterfaceDef in its Interface
+  // Repository (the server raises INTF_REPOS when it has none). T is
+  // CORBA::InterfaceDef, from the stubs generated from
+  // InterfaceRepository.idl: include them where it is called. Local
+  // objects raise NO_IMPLEMENT.
+  template <typename T = InterfaceDef> typename IDL::traits<T>::ref_type _get_interface();
+  // _get_interface as a plain object reference.
+  object_reference<Object> _rorb_get_interface();
 
   // The DII (<rustorb/dii.h>, docs/dii-dsi.md): a request for operation
   // on this object, without arguments and with a void result. Local
@@ -1223,42 +1241,74 @@ class Any {
   rorb_any* h_;
 };
 
-// ORB::create_struct_tc and create_exception_tc members. (The type_def
-// member of the IDL struct, an interface repository object, is left out.)
+class IDLType;
+
+// CORBA::StructMember, the members of ORB::create_struct_tc and
+// create_exception_tc. The Interface Repository IDL (InterfaceRepository.idl
+// of rustorb-idl) uses it too: the stubs generated from it leave this class
+// to the runtime, so it has the accessors of the IDL to C++11 mapping.
+// type_def, an Interface Repository object, may be nil.
 class StructMember {
  public:
   StructMember() = default;
   StructMember(std::string name, object_reference<TypeCode> type)
       : name_(std::move(name)), type_(std::move(type)) {}
+  StructMember(std::string name, object_reference<TypeCode> type,
+               object_reference<IDLType> type_def)
+      : name_(std::move(name)), type_(std::move(type)), type_def_(std::move(type_def)) {}
   const std::string& name() const { return name_; }
+  std::string& name() { return name_; }
   void name(const std::string& n) { name_ = n; }
   const object_reference<TypeCode>& type() const { return type_; }
+  object_reference<TypeCode>& type() { return type_; }
   void type(const object_reference<TypeCode>& t) { type_ = t; }
+  const object_reference<IDLType>& type_def() const { return type_def_; }
+  object_reference<IDLType>& type_def() { return type_def_; }
+  void type_def(const object_reference<IDLType>& t) { type_def_ = t; }
+  friend bool operator==(const StructMember& a, const StructMember& b) {
+    return a.name_ == b.name_ && a.type_ == b.type_ && a.type_def_ == b.type_def_;
+  }
+  friend bool operator!=(const StructMember& a, const StructMember& b) { return !(a == b); }
 
  private:
   std::string name_;
   object_reference<TypeCode> type_;
+  object_reference<IDLType> type_def_;
 };
 using StructMemberSeq = std::vector<StructMember>;
 
-// ORB::create_union_tc members: label is an any of the discriminator
-// type, or the octet 0 for the default member.
+// CORBA::UnionMember, the members of ORB::create_union_tc: label is an any
+// of the discriminator type, or the octet 0 for the default member. Like
+// StructMember, also the Interface Repository's.
 class UnionMember {
  public:
   UnionMember() = default;
   UnionMember(std::string name, Any label, object_reference<TypeCode> type)
       : name_(std::move(name)), label_(std::move(label)), type_(std::move(type)) {}
+  UnionMember(std::string name, Any label, object_reference<TypeCode> type,
+              object_reference<IDLType> type_def)
+      : name_(std::move(name)),
+        label_(std::move(label)),
+        type_(std::move(type)),
+        type_def_(std::move(type_def)) {}
   const std::string& name() const { return name_; }
+  std::string& name() { return name_; }
   void name(const std::string& n) { name_ = n; }
   const Any& label() const { return label_; }
+  Any& label() { return label_; }
   void label(const Any& l) { label_ = l; }
   const object_reference<TypeCode>& type() const { return type_; }
+  object_reference<TypeCode>& type() { return type_; }
   void type(const object_reference<TypeCode>& t) { type_ = t; }
+  const object_reference<IDLType>& type_def() const { return type_def_; }
+  object_reference<IDLType>& type_def() { return type_def_; }
+  void type_def(const object_reference<IDLType>& t) { type_def_ = t; }
 
  private:
   std::string name_;
   Any label_;
   object_reference<TypeCode> type_;
+  object_reference<IDLType> type_def_;
 };
 using UnionMemberSeq = std::vector<UnionMember>;
 using EnumMemberSeq = std::vector<std::string>;
@@ -1342,23 +1392,59 @@ using Visibility = int16_t;
 inline constexpr Visibility PRIVATE_MEMBER = 0;
 inline constexpr Visibility PUBLIC_MEMBER = 1;
 
-// ORB::create_value_tc members. (The id, defined_in, version and type_def
-// members of the IDL struct, for the interface repository, are left out.)
+// CORBA::ValueMember, the members of ORB::create_value_tc (which uses
+// name, type and access). Like StructMember, also the Interface
+// Repository's.
 class ValueMember {
  public:
   ValueMember() = default;
   ValueMember(std::string name, object_reference<TypeCode> type, Visibility access)
       : name_(std::move(name)), type_(std::move(type)), access_(access) {}
+  ValueMember(std::string name, std::string id, std::string defined_in, std::string version,
+              object_reference<TypeCode> type, object_reference<IDLType> type_def,
+              Visibility access)
+      : name_(std::move(name)),
+        id_(std::move(id)),
+        defined_in_(std::move(defined_in)),
+        version_(std::move(version)),
+        type_(std::move(type)),
+        type_def_(std::move(type_def)),
+        access_(access) {}
   const std::string& name() const { return name_; }
+  std::string& name() { return name_; }
   void name(const std::string& n) { name_ = n; }
+  const std::string& id() const { return id_; }
+  std::string& id() { return id_; }
+  void id(const std::string& v) { id_ = v; }
+  const std::string& defined_in() const { return defined_in_; }
+  std::string& defined_in() { return defined_in_; }
+  void defined_in(const std::string& v) { defined_in_ = v; }
+  const std::string& version() const { return version_; }
+  std::string& version() { return version_; }
+  void version(const std::string& v) { version_ = v; }
   const object_reference<TypeCode>& type() const { return type_; }
+  object_reference<TypeCode>& type() { return type_; }
   void type(const object_reference<TypeCode>& t) { type_ = t; }
+  const object_reference<IDLType>& type_def() const { return type_def_; }
+  object_reference<IDLType>& type_def() { return type_def_; }
+  void type_def(const object_reference<IDLType>& t) { type_def_ = t; }
   Visibility access() const { return access_; }
+  Visibility& access() { return access_; }
   void access(Visibility a) { access_ = a; }
+  friend bool operator==(const ValueMember& a, const ValueMember& b) {
+    return a.name_ == b.name_ && a.id_ == b.id_ && a.defined_in_ == b.defined_in_ &&
+           a.version_ == b.version_ && a.type_ == b.type_ && a.type_def_ == b.type_def_ &&
+           a.access_ == b.access_;
+  }
+  friend bool operator!=(const ValueMember& a, const ValueMember& b) { return !(a == b); }
 
  private:
   std::string name_;
+  std::string id_;
+  std::string defined_in_;
+  std::string version_;
   object_reference<TypeCode> type_;
+  object_reference<IDLType> type_def_;
   Visibility access_ = PUBLIC_MEMBER;
 };
 using ValueMemberSeq = std::vector<ValueMember>;
@@ -1528,11 +1614,16 @@ class ORB : public LocalObject {
   }
 
   // The DII (<rustorb/dii.h>). create_list makes an empty list (count is
-  // a hint); get_default_context and create_operation_list (which needs an
-  // interface repository) are not supported. get_next_response and
+  // a hint); get_default_context is not supported. create_operation_list
+  // makes the list of the parameters of an Interface Repository operation
+  // (a CORBA::OperationDef of the stubs generated from
+  // InterfaceRepository.idl): one item per parameter with its name, mode
+  // and an any of its type without a value. get_next_response and
   // poll_next_response see the requests of send_multiple_requests_deferred
   // of this ORB object.
   object_reference<NVList> create_list(int32_t count);
+  template <typename T = OperationDef>
+  object_reference<NVList> create_operation_list(const object_reference<T>& oper);
   object_reference<NamedValue> create_named_value();
   object_reference<ExceptionList> create_exception_list();
   object_reference<Context> get_default_context() {
@@ -2110,6 +2201,22 @@ inline bool Object::_non_existent() {
   rustorb::detail::Exc exc;
   rustorb::detail::check(rorb_object_non_existent(handle_, &result, &exc), exc);
   return result != 0;
+}
+
+inline object_reference<Object> Object::_rorb_get_interface() {
+  if (!handle_) throw NO_IMPLEMENT(0, CompletionStatus::COMPLETED_NO);
+  rorb_object* result = nullptr;
+  rustorb::detail::Exc exc;
+  rustorb::detail::check(rorb_object_get_interface(handle_, &result, &exc), exc);
+  return rustorb::detail::make_stub<Object>(result);
+}
+
+template <typename T> typename IDL::traits<T>::ref_type Object::_get_interface() {
+  if (!handle_) throw NO_IMPLEMENT(0, CompletionStatus::COMPLETED_NO);
+  rorb_object* result = nullptr;
+  rustorb::detail::Exc exc;
+  rustorb::detail::check(rorb_object_get_interface(handle_, &result, &exc), exc);
+  return rustorb::detail::make_stub<typename rustorb::detail::stub_type<T>::type>(result);
 }
 
 inline bool Object::_is_equivalent(const object_reference<Object>& other) {

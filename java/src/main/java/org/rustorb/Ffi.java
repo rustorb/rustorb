@@ -339,6 +339,8 @@ final class Ffi {
             FunctionDescriptor.of(JAVA_LONG, JAVA_LONG));
     static final MethodHandle rorb_object_get_client_policy = fn("rorb_object_get_client_policy",
             FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_INT, JAVA_LONG));
+    static final MethodHandle rorb_object_get_interface = fn("rorb_object_get_interface",
+            FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG));
     static final MethodHandle rorb_object_get_policy_overrides = fn("rorb_object_get_policy_overrides",
             FunctionDescriptor.ofVoid(JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG));
     static final MethodHandle rorb_object_hash = fn("rorb_object_hash",

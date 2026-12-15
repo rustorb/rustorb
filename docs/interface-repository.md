@@ -50,7 +50,7 @@ OpenRTM では、RTC のポートがデータ型やサービスインターフ�
 | interface（抽象・ローカルを含む）、属性（取得・設定の例外を含む）、操作、`describe_interface`・`describe_ext_interface`、`is_a` | ○ | オブジェクトは `Ext*` の型で公開する |
 | valuetype、value box、`describe_value`・`describe_ext_value` | ○ | |
 | 名前のない型：`PrimitiveDef`・`StringDef`・`WstringDef`・`FixedDef`・`SequenceDef`・`ArrayDef` | ○ | `type_def` などの属性が返すので必要 |
-| `Object::_interface`、`ORB::create_operation_list` | ○ | コア（#306）、Python（#308）。ほかの言語は #310 |
+| `Object::_interface`、`ORB::create_operation_list` | ○ | コア（#306）、Python（#308）、C++（C++11 と従来型）・Java・Ruby・.NET（#310）。C は需要を見て決める |
 | 書き込み：`create_*`、属性の設定（`_set_*`）、`move`、`destroy` | × | 呼ばれたら `NO_IMPLEMENT` |
 | CCM：`ComponentIR` の全部 | × | rustorb 全体で対象外 |
 | 動いている IFR への追加・更新 | × | データファイルを足して起動し直す。将来の候補 |
@@ -272,6 +272,21 @@ Python の設計は [python-binding.md](python-binding.md) の「Interface Repos
 - `ORB.create_operation_list(oper)` は `_get_params` を1回呼んで `NVList` を作る（値は `None` の `Any`）
 - omniORBpy 互換シムの `omniORB.ir_idl` は、これを読み込むだけのモジュール
 - 相互接続（`interop/run-ifr-probe.sh`）に rustorb の Python のクライアント（`impls/rustorbpy/ifr-probe`、omniORBpy のプローブの import を替えたもの）とサーバーを加えた。Python のクライアントは `long double`・`wchar`・`wstring`・local interface も含めて全定義を読める（ほかの ORB との違いは下の表のとおり、相手側の制約）
+
+### 実装で決めたこと（#310）
+
+C++（C++11 と従来型）・Java・Ruby・.NET も、Python と同じものをそろえた：IFR の IDL から生成したスタブ、`_get_interface`、`create_operation_list`。
+
+- **C ABI**：`rorb_object_get_interface(obj, &result, &exc)` を足した（`_interface` を送るだけ。サーバー側はコア）。Java・.NET・Ruby・C++ はどれもこれを呼ぶ
+- **スタブの元**：どの言語も `crates/rustorb-ifr/idl/InterfaceRepository.idl` から生成する。ComponentIR はない
+- **ランタイムが持つ定義**：`StructMember`・`UnionMember`・`ValueMember`・`PRIVATE_MEMBER`・`PUBLIC_MEMBER`・`ParameterMode` は、TypeCode を作る ORB の操作（`create_struct_tc` など）や Portable Interceptors のためにランタイムが前から持っている。C++11・C#・Ruby では生成コードがこれらの定義を出さず（TypeCode、コーデック、ヘルパーは出す）、ランタイムの側に IFR の IDL どおりのメンバー（`type_def`、`ValueMember` の `id`・`defined_in`・`version`）とアクセサーを足した。前からあるコンストラクター（`type_def` なし）はそのまま使える。生成コードの側の変更は rustorb-idl（rustorb/rustorb-idl#33）。Java と Python はランタイムの手書きのクラスをやめて生成したものにした（フィールドは同じ）
+- **C++11**：ランタイムはヘッダーだけなので、IFR のスタブは持たない。使うプログラムは CosNaming と同じく `$(rustorb-idl --idl-dir)/InterfaceRepository.idl` を `-bc++11` で生成してリンクする。`obj->_get_interface()` は `CORBA::InterfaceDef` を既定の型引数にしたテンプレートで、呼ぶところでスタブのヘッダーが見えていればよい（サーバーに `_is_a` は聞かない）。`orb->create_operation_list(op)` は `NVList` を返す（`create_list` と同じ形）。`CORBA::ParameterMode` は `<rustorb/pi.h>` から `<rustorb/corba.h>` に移した
+- **従来型の C++**：同じく `-bcxx` で生成する。`CORBA::InterfaceDef_var i = obj->_get_interface();`、`orb->create_operation_list(op, list.out());`（どちらもテンプレート）
+- **Java**：`org.omg.CORBA` の IFR のクラス（`Repository`、`InterfaceDef`、`*Package` など）をランタイムに入れた（`java/generate-stubs.sh`、チェックイン）。`_get_interface_def()` が `InterfaceDef` の参照を返す（`InterfaceDefHelper.narrow` で絞る）。`ORB.create_operation_list(Object)` は `OperationDef` に（問い合わせずに）絞って `params` を読む。`OperationDef` でないものを渡すと、サーバーの `BAD_OPERATION` になる
+- **Ruby**：`lib/rustorb/ir/`（`rake ir`、チェックイン）。Python と同じく、最初に使ったときに読み込む（`CORBA` と `POA` の `const_missing`）。`obj._get_interface`、`orb.create_operation_list(op)`。`PARAM_IN` などの定数はランタイムのまま
+- **.NET**：`Rustorb.Corba` の `Corba/InterfaceRepository.g.cs`（`dotnet/generate-stubs.sh`、チェックイン）。IDL の `module CORBA` はランタイムの名前空間 `Corba` に入る。`obj._get_interface()` が `IInterfaceDef` を返し、`orb.create_operation_list(IOperationDef)` が `NVList` を返す
+- **共通**：ローカルなオブジェクトの `_get_interface` は `NO_IMPLEMENT`、`create_operation_list` に nil は `BAD_PARAM`。`NVList` の値は型だけ入れた `Any`。Python と同じく、サーバーが `INTF_REPOS` を返しても自分の IFR に問い合わせ直すことはしない
+- **テスト**：どの言語も rustorb-ifr のデーモン（`crates/rustorb-ifr/tests/data` を読む）を立て、IFR のある／ないサーバーの Echo に対して、スタブでリポジトリを読む、`StructMember` を読んで `create_struct_tc` に渡す、`_get_interface`、`create_operation_list` で作った `NVList` で DII 呼び出し、を確かめる（`cpp/tests/test_ifr.cc` と `cpp/tests/with_ifr.py`、`cpp/classic/tests/test_ifr.cc`、`java/.../IfrTest.java`、`ruby/test/test_ifr.rb`、`dotnet/tests/Rustorb.Tests/IfrTests.cs`）。従来型の C++ は1プロセスに ORB が1つなので、IFR のないサーバーの代わりにデーモンの `Repository` 自身の `_get_interface`（`INTF_REPOS` minor 1）を確かめる
 
 ## 相互接続で確かめたこと（#307）
 

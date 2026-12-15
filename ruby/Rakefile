@@ -2,10 +2,12 @@
 
 # rake compile: builds librustorb_ffi (cargo) and the rustorb_ext extension
 #   into lib/rustorb/.
-# rake gen: generates the code of the tests (test/gen) and CosNaming
-#   (lib/CosNamingC.rb, lib/CosNamingS.rb) with rustorb-idl -bruby
+# rake gen: generates the code of the tests (test/gen) with rustorb-idl
+#   -bruby. rake cos_naming and rake ir: CosNaming (lib/CosNamingC.rb,
+#   lib/CosNamingS.rb) and the Interface Repository (lib/rustorb/ir/) with rustorb-idl -bruby
 #   (RUSTORB_IDL, default "rustorb-idl"; e.g. "python3 -m rustorb_idl").
-# rake test (the default): compile and gen, then the tests.
+# rake test (the default): compile, gen and the rustorb-ifr daemon, then
+#   the tests.
 
 require "rake/testtask"
 require "rbconfig"
@@ -45,11 +47,24 @@ task :cos_naming do
   sh "#{IDL} -bruby -C #{File.join(__dir__, 'lib')} #{ROOT}/tests/mapping/idl/CosNaming.idl"
 end
 
+# The Interface Repository classes of the CORBA module (checked in; CI
+# checks they are up to date), loaded on first use (lib/rustorb/ir.rb).
+task :ir do
+  sh "#{IDL} -bruby -C #{File.join(__dir__, 'lib', 'rustorb', 'ir')} " \
+     "#{ROOT}/crates/rustorb-ifr/idl/InterfaceRepository.idl"
+end
+
 Rake::TestTask.new(:run_tests) do |t|
   t.libs = ["lib", "test"]
   t.test_files = FileList["test/test_*.rb"]
   t.warning = false
 end
 
-task test: %i[compile gen run_tests]
+# The rustorb-ifr daemon, for test/test_ifr.rb.
+task :ifr_daemon do
+  sh "cargo", "build", "--release", "--locked", "-p", "rustorb-ifr", "--bin", "rustorb-ifr",
+     "--manifest-path", File.join(ROOT, "Cargo.toml")
+end
+
+task test: %i[compile gen ifr_daemon run_tests]
 task default: :test

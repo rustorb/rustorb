@@ -108,6 +108,18 @@ namespace Corba
             return s;
         }
 
+        /// <summary>Object::_get_interface: sends _interface, and returns the
+        /// target's InterfaceDef in its Interface Repository (null for nil).
+        /// The server raises INTF_REPOS when it has none.</summary>
+        public IInterfaceDef? _get_interface()
+        {
+            nint r;
+            RorbException exc;
+            Errors.Check(Ffi.rorb_object_get_interface(Raw, &r, &exc), ref exc);
+            GC.KeepAlive(this);
+            return r == 0 ? null : InterfaceDefHelper.unchecked_narrow(new Object(new ObjectHandle(r)));
+        }
+
         /// <summary>Object::validate_connection.</summary>
         public bool _validate_connection()
         {
@@ -183,6 +195,9 @@ namespace Corba
         public virtual bool _is_equivalent(IObject? other_object) => ReferenceEquals(this, other_object);
         public uint _hash(uint maximum) => maximum == 0 ? 0 : (uint)GetHashCode() % maximum;
         public virtual ORB _get_orb() => throw new NO_IMPLEMENT("_get_orb of a local object", 0, CompletionStatus.COMPLETED_NO);
+        /// <summary>Local objects have no interface: NO_IMPLEMENT.</summary>
+        public IInterfaceDef? _get_interface() =>
+            throw new NO_IMPLEMENT("_get_interface of a local object", 0, CompletionStatus.COMPLETED_NO);
     }
 
     /// <summary>CORBA::Policy, as its type and value.</summary>

@@ -51,9 +51,9 @@
     <TestIdl Include="idl/LocalTest.idl" />
   </ItemGroup>
 
-  <!-- librustorb_ffi, for the tests. -->
+  <!-- librustorb_ffi, for the tests, and the rustorb-ifr daemon for IfrTests. -->
   <Target Name="Cargo" BeforeTargets="Build" Condition="'$(CargoSkip)' != 'true'">
-    <Exec Command="cargo build --locked -p rustorb-ffi --manifest-path &quot;$(RustorbRoot)/Cargo.toml&quot;" />
+    <Exec Command="cargo build --locked -p rustorb-ffi -p rustorb-ifr --manifest-path &quot;$(RustorbRoot)/Cargo.toml&quot;" />
     <Copy SourceFiles="$(RustorbRoot)/target/debug/$(NativeName)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
   </Target>
 

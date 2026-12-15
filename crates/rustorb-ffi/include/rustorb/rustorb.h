@@ -589,6 +589,11 @@ const char* rorb_object_type_id(rorb_object* obj, size_t* len);
 rorb_status rorb_object_is_a(rorb_object* obj, const char* id, size_t len, int32_t* result,
                              rorb_exception* exc);
 rorb_status rorb_object_non_existent(rorb_object* obj, int32_t* result, rorb_exception* exc);
+/* Object::_get_interface: sends _interface; *result is the target's
+   InterfaceDef in its Interface Repository (NULL when nil). The server
+   raises INTF_REPOS when it has no repository or no entry. */
+rorb_status rorb_object_get_interface(rorb_object* obj, rorb_object** result,
+                                      rorb_exception* exc);
 int32_t rorb_object_is_equivalent(rorb_object* a, rorb_object* b);
 /* The same value for equivalent references, below maximum. */
 uint32_t rorb_object_hash(rorb_object* obj, uint32_t maximum);

@@ -638,6 +638,12 @@ final class Native {
                 exc)) != 0;
     }
 
+    /** Object::_get_interface: the InterfaceDef handle, or 0 for nil. */
+    static long objectGetInterface(long obj) {
+        return word((s, out, exc) -> (int) Ffi.rorb_object_get_interface.invokeExact(obj, out,
+                exc));
+    }
+
     static boolean objectIsEquivalent(long a, long b) {
         try {
             return (int) Ffi.rorb_object_is_equivalent.invokeExact(a, b) != 0;

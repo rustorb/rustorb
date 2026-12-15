@@ -172,6 +172,10 @@ OpenRTM-aist の .NET 版（[openrtm-ruby-dotnet.md](openrtm-ruby-dotnet.md)）�
 - `int8` は `sbyte`。GIOP に int8 の TypeCode はないので、C++ のマッピングと同じく octet の TypeCode にした
 - 構造体と例外のメンバーの `@default` は既定のコンストラクタでの初期値、`@range` / `@min` / `@max` は送るときに外れていれば `BAD_PARAM`、読むときに外れていれば `MARSHAL`（C++ と同じ）
 
+## Interface Repository
+
+IFR の型（`Corba.IRepository`、`IInterfaceDef`、`IOperationDef` など）は `Rustorb.Corba` にある（`Corba/InterfaceRepository.g.cs`、`dotnet/generate-stubs.sh` が rustorb-ifr の IDL から生成。IDL の `module CORBA` は名前空間 `Corba`）。`obj._get_interface()` が `IInterfaceDef` を返し、`orb.create_operation_list(op)` が DII の `NVList` を返す。設計は [interface-repository.md](interface-repository.md) の「実装で決めたこと（#310）」。
+
 ## テスト
 
 - `dotnet/tests/Rustorb.Tests`（`dotnet test dotnet/tests/Rustorb.Tests`。cargo で `librustorb_ffi` を、`rustorb-idl -bcsharp` でテスト用 IDL のコードを作る）

@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 # Regenerates the stubs of the runtime in src/Rustorb.Corba with rustorb-idl
-# -bcsharp: CosNaming (from tests/mapping/idl/CosNaming.idl) and
+# -bcsharp: CosNaming (from tests/mapping/idl/CosNaming.idl),
 # Messaging::ReplyHandler of callback AMI (Messaging.ExceptionHolder is
-# written by hand, in Rustorb/Ami.cs). Needs
+# written by hand, in Rustorb/Ami.cs) and the Interface Repository of the
+# Corba namespace (from crates/rustorb-ifr/idl/InterfaceRepository.idl;
+# StructMember, UnionMember, ValueMember and ParameterMode are the
+# runtime's). Needs
 # rustorb-idl importable (tools/rustorb-idl.txt), or RUSTORB_IDL_DIR set to a
 # checkout of it (and IDL_PARSER_DIR to one of idl_parser). CI checks that
 # the committed stubs are up to date (it runs this and git diff).
@@ -20,6 +23,10 @@ PYTHONPATH="$pythonpath${PYTHONPATH:+${pythonpath:+:}$PYTHONPATH}" python3 -m ru
 mkdir -p "$out"
 cp "$tmp/CosNaming.cs" "$out/CosNaming.g.cs"
 if [ -z "${1:-}" ]; then
+  # The Interface Repository (namespace Corba), from rustorb-ifr's IDL.
+  PYTHONPATH="$pythonpath${PYTHONPATH:+${pythonpath:+:}$PYTHONPATH}" python3 -m rustorb_idl -bcsharp \
+    -C "$tmp" "$root/crates/rustorb-ifr/idl/InterfaceRepository.idl"
+  cp "$tmp/InterfaceRepository.cs" "$here/src/Rustorb.Corba/Corba/InterfaceRepository.g.cs"
   cat > "$tmp/Messaging.idl" <<'IDL'
 // Messaging::ReplyHandler (rustorb-idl's Messaging.idl, without the
 // ExceptionHolder valuetype).

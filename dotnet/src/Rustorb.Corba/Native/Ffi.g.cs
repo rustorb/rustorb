@@ -524,6 +524,9 @@ internal static unsafe partial class Ffi
     internal static partial int rorb_object_get_client_policy(nint obj, uint type, ulong* raw_value);
 
     [LibraryImport(Lib)]
+    internal static partial int rorb_object_get_interface(nint obj, nint* result, RorbException* exc);
+
+    [LibraryImport(Lib)]
     internal static partial void rorb_object_get_policy_overrides(nint obj, uint* types, nuint count, nint context, nint each);
 
     [LibraryImport(Lib)]

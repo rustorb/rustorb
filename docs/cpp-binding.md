@@ -159,6 +159,23 @@ auto orb = CORBA::ORB_init(argc, argv, "my-orb");  // ORBInitInfo::orb_id() は 
 
 `rustorb-idl -bc++11 -Wbami`（CMake は `rustorb_idl_generate(... OPTIONS -Wbami)`）で生成すると、スタブに `sendc_<op>(ami_handler, ...)`・`sendc_get_<attr>`・`sendc_set_<attr>` が付き、IDL の各インターフェースに `AMI_<I>Handler`（サーバントは `CORBA::servant_traits<M::AMI_<I>Handler>::base_type` を継承）ができる。返事は ORB の返事用のスレッドで Handler の `<op>` に、例外は `<op>_excep(excep_holder)` に届く。`Messaging::ExceptionHolder`（`<rustorb/messaging.h>`）の `raise_exception()` で例外に戻す。タイムアウトは `rustorb::setClientCallTimeout` などがそのまま効く。設計と振る舞いは [ami.md](ami.md)、試験は `cpp/tests/test_ami.cc`、相互接続は `interop/run-ami-probe.sh`。
 
+## Interface Repository
+
+IFR のスタブはランタイム（ヘッダーだけ）にないので、使うプログラムが rustorb-idl に付いている `InterfaceRepository.idl` を生成してリンクする（CosNaming と同じ）。
+
+```sh
+rustorb-idl -bc++11 -C gen "$(rustorb-idl --idl-dir)/InterfaceRepository.idl"   # 従来型は -bcxx
+```
+
+```cpp
+#include "InterfaceRepository.hh"
+auto def = obj->_get_interface();                       // IDL::traits<CORBA::InterfaceDef>::ref_type
+auto op = IDL::traits<CORBA::OperationDef>::narrow(def->lookup("divide"));
+auto args = orb->create_operation_list(op);             // DII の NVList（値は型だけ）
+```
+
+従来型では `CORBA::InterfaceDef_var def = obj->_get_interface();`、`orb->create_operation_list(op, list.out());`。`StructMember`・`UnionMember`・`ValueMember`・`ParameterMode` はランタイムのもの（`type_def` などを足した）を IFR のスタブも使う。設計は [interface-repository.md](interface-repository.md) の「実装で決めたこと（#310）」。
+
 ## テスト
 
 - `cpp/tests/test_mapping.cc`：`cpp/tests/idl/CxxMapping.idl`（定数、typedef、`fixed`（typedef・struct のメンバー・列・inout / out・定数・Any・四則演算と結果の型・`round` / `truncate`）、上限付きの型、多次元配列、再帰的な struct と union、すべての種類の判別子、入れ子の型、予約語の名前、多重継承、oneway、inout / out、ユーザー例外とシステム例外、オブジェクト参照の列）を、同じプロセスの2つの ORB の間と、同一 ORB 内で往復させる
