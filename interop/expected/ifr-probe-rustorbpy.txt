@@ -1,0 +1,891 @@
+== dump
+Module ::CosNaming IDL:omg.org/CosNaming:1.0 1.0
+  Alias ::CosNaming::Istring IDL:omg.org/CosNaming/Istring:1.0 1.0
+      original string
+  Struct ::CosNaming::NameComponent IDL:omg.org/CosNaming/NameComponent:1.0 1.0
+      member id alias:IDL:omg.org/CosNaming/Istring:1.0
+      member kind alias:IDL:omg.org/CosNaming/Istring:1.0
+  Alias ::CosNaming::Name IDL:omg.org/CosNaming/Name:1.0 1.0
+      original sequence<struct:IDL:omg.org/CosNaming/NameComponent:1.0>
+  Enum ::CosNaming::BindingType IDL:omg.org/CosNaming/BindingType:1.0 1.0
+      members nobject ncontext
+  Struct ::CosNaming::Binding IDL:omg.org/CosNaming/Binding:1.0 1.0
+      member binding_name alias:IDL:omg.org/CosNaming/Name:1.0
+      member binding_type enum:IDL:omg.org/CosNaming/BindingType:1.0
+  Alias ::CosNaming::BindingList IDL:omg.org/CosNaming/BindingList:1.0 1.0
+      original sequence<struct:IDL:omg.org/CosNaming/Binding:1.0>
+  Interface ::CosNaming::NamingContext IDL:omg.org/CosNaming/NamingContext:1.0 1.0
+      bases -
+    Enum ::CosNaming::NamingContext::NotFoundReason IDL:omg.org/CosNaming/NamingContext/NotFoundReason:1.0 1.0
+        members missing_node not_context not_object
+    Exception ::CosNaming::NamingContext::NotFound IDL:omg.org/CosNaming/NamingContext/NotFound:1.0 1.0
+        member why enum:IDL:omg.org/CosNaming/NamingContext/NotFoundReason:1.0
+        member rest_of_name alias:IDL:omg.org/CosNaming/Name:1.0
+    Exception ::CosNaming::NamingContext::CannotProceed IDL:omg.org/CosNaming/NamingContext/CannotProceed:1.0 1.0
+        member cxt objref:IDL:omg.org/CosNaming/NamingContext:1.0
+        member rest_of_name alias:IDL:omg.org/CosNaming/Name:1.0
+    Exception ::CosNaming::NamingContext::InvalidName IDL:omg.org/CosNaming/NamingContext/InvalidName:1.0 1.0
+    Exception ::CosNaming::NamingContext::AlreadyBound IDL:omg.org/CosNaming/NamingContext/AlreadyBound:1.0 1.0
+    Exception ::CosNaming::NamingContext::NotEmpty IDL:omg.org/CosNaming/NamingContext/NotEmpty:1.0 1.0
+    Operation ::CosNaming::NamingContext::bind IDL:omg.org/CosNaming/NamingContext/bind:1.0 1.0
+        result void
+        mode OP_NORMAL
+        param in n alias:IDL:omg.org/CosNaming/Name:1.0
+        param in obj objref:IDL:omg.org/CORBA/Object:1.0
+        raises IDL:omg.org/CosNaming/NamingContext/NotFound:1.0 IDL:omg.org/CosNaming/NamingContext/CannotProceed:1.0 IDL:omg.org/CosNaming/NamingContext/InvalidName:1.0 IDL:omg.org/CosNaming/NamingContext/AlreadyBound:1.0
+        contexts -
+    Operation ::CosNaming::NamingContext::rebind IDL:omg.org/CosNaming/NamingContext/rebind:1.0 1.0
+        result void
+        mode OP_NORMAL
+        param in n alias:IDL:omg.org/CosNaming/Name:1.0
+        param in obj objref:IDL:omg.org/CORBA/Object:1.0
+        raises IDL:omg.org/CosNaming/NamingContext/NotFound:1.0 IDL:omg.org/CosNaming/NamingContext/CannotProceed:1.0 IDL:omg.org/CosNaming/NamingContext/InvalidName:1.0
+        contexts -
+    Operation ::CosNaming::NamingContext::bind_context IDL:omg.org/CosNaming/NamingContext/bind_context:1.0 1.0
+        result void
+        mode OP_NORMAL
+        param in n alias:IDL:omg.org/CosNaming/Name:1.0
+        param in nc objref:IDL:omg.org/CosNaming/NamingContext:1.0
+        raises IDL:omg.org/CosNaming/NamingContext/NotFound:1.0 IDL:omg.org/CosNaming/NamingContext/CannotProceed:1.0 IDL:omg.org/CosNaming/NamingContext/InvalidName:1.0 IDL:omg.org/CosNaming/NamingContext/AlreadyBound:1.0
+        contexts -
+    Operation ::CosNaming::NamingContext::rebind_context IDL:omg.org/CosNaming/NamingContext/rebind_context:1.0 1.0
+        result void
+        mode OP_NORMAL
+        param in n alias:IDL:omg.org/CosNaming/Name:1.0
+        param in nc objref:IDL:omg.org/CosNaming/NamingContext:1.0
+        raises IDL:omg.org/CosNaming/NamingContext/NotFound:1.0 IDL:omg.org/CosNaming/NamingContext/CannotProceed:1.0 IDL:omg.org/CosNaming/NamingContext/InvalidName:1.0
+        contexts -
+    Operation ::CosNaming::NamingContext::resolve IDL:omg.org/CosNaming/NamingContext/resolve:1.0 1.0
+        result objref:IDL:omg.org/CORBA/Object:1.0
+        mode OP_NORMAL
+        param in n alias:IDL:omg.org/CosNaming/Name:1.0
+        raises IDL:omg.org/CosNaming/NamingContext/NotFound:1.0 IDL:omg.org/CosNaming/NamingContext/CannotProceed:1.0 IDL:omg.org/CosNaming/NamingContext/InvalidName:1.0
+        contexts -
+    Operation ::CosNaming::NamingContext::unbind IDL:omg.org/CosNaming/NamingContext/unbind:1.0 1.0
+        result void
+        mode OP_NORMAL
+        param in n alias:IDL:omg.org/CosNaming/Name:1.0
+        raises IDL:omg.org/CosNaming/NamingContext/NotFound:1.0 IDL:omg.org/CosNaming/NamingContext/CannotProceed:1.0 IDL:omg.org/CosNaming/NamingContext/InvalidName:1.0
+        contexts -
+    Operation ::CosNaming::NamingContext::new_context IDL:omg.org/CosNaming/NamingContext/new_context:1.0 1.0
+        result objref:IDL:omg.org/CosNaming/NamingContext:1.0
+        mode OP_NORMAL
+        raises -
+        contexts -
+    Operation ::CosNaming::NamingContext::bind_new_context IDL:omg.org/CosNaming/NamingContext/bind_new_context:1.0 1.0
+        result objref:IDL:omg.org/CosNaming/NamingContext:1.0
+        mode OP_NORMAL
+        param in n alias:IDL:omg.org/CosNaming/Name:1.0
+        raises IDL:omg.org/CosNaming/NamingContext/NotFound:1.0 IDL:omg.org/CosNaming/NamingContext/AlreadyBound:1.0 IDL:omg.org/CosNaming/NamingContext/CannotProceed:1.0 IDL:omg.org/CosNaming/NamingContext/InvalidName:1.0
+        contexts -
+    Operation ::CosNaming::NamingContext::destroy IDL:omg.org/CosNaming/NamingContext/destroy:1.0 1.0
+        result void
+        mode OP_NORMAL
+        raises IDL:omg.org/CosNaming/NamingContext/NotEmpty:1.0
+        contexts -
+    Operation ::CosNaming::NamingContext::list IDL:omg.org/CosNaming/NamingContext/list:1.0 1.0
+        result void
+        mode OP_NORMAL
+        param in how_many ulong
+        param out bl alias:IDL:omg.org/CosNaming/BindingList:1.0
+        param out bi objref:IDL:omg.org/CosNaming/BindingIterator:1.0
+        raises -
+        contexts -
+  Interface ::CosNaming::BindingIterator IDL:omg.org/CosNaming/BindingIterator:1.0 1.0
+      bases -
+    Operation ::CosNaming::BindingIterator::next_one IDL:omg.org/CosNaming/BindingIterator/next_one:1.0 1.0
+        result boolean
+        mode OP_NORMAL
+        param out b struct:IDL:omg.org/CosNaming/Binding:1.0
+        raises -
+        contexts -
+    Operation ::CosNaming::BindingIterator::next_n IDL:omg.org/CosNaming/BindingIterator/next_n:1.0 1.0
+        result boolean
+        mode OP_NORMAL
+        param in how_many ulong
+        param out bl alias:IDL:omg.org/CosNaming/BindingList:1.0
+        raises -
+        contexts -
+    Operation ::CosNaming::BindingIterator::destroy IDL:omg.org/CosNaming/BindingIterator/destroy:1.0 1.0
+        result void
+        mode OP_NORMAL
+        raises -
+        contexts -
+  Interface ::CosNaming::NamingContextExt IDL:omg.org/CosNaming/NamingContextExt:1.0 1.0
+      bases IDL:omg.org/CosNaming/NamingContext:1.0
+    Alias ::CosNaming::NamingContextExt::StringName IDL:omg.org/CosNaming/NamingContextExt/StringName:1.0 1.0
+        original string
+    Alias ::CosNaming::NamingContextExt::Address IDL:omg.org/CosNaming/NamingContextExt/Address:1.0 1.0
+        original string
+    Alias ::CosNaming::NamingContextExt::URLString IDL:omg.org/CosNaming/NamingContextExt/URLString:1.0 1.0
+        original string
+    Operation ::CosNaming::NamingContextExt::to_string IDL:omg.org/CosNaming/NamingContextExt/to_string:1.0 1.0
+        result alias:IDL:omg.org/CosNaming/NamingContextExt/StringName:1.0
+        mode OP_NORMAL
+        param in n alias:IDL:omg.org/CosNaming/Name:1.0
+        raises IDL:omg.org/CosNaming/NamingContext/InvalidName:1.0
+        contexts -
+    Operation ::CosNaming::NamingContextExt::to_name IDL:omg.org/CosNaming/NamingContextExt/to_name:1.0 1.0
+        result alias:IDL:omg.org/CosNaming/Name:1.0
+        mode OP_NORMAL
+        param in sn alias:IDL:omg.org/CosNaming/NamingContextExt/StringName:1.0
+        raises IDL:omg.org/CosNaming/NamingContext/InvalidName:1.0
+        contexts -
+    Exception ::CosNaming::NamingContextExt::InvalidAddress IDL:omg.org/CosNaming/NamingContextExt/InvalidAddress:1.0 1.0
+    Operation ::CosNaming::NamingContextExt::to_url IDL:omg.org/CosNaming/NamingContextExt/to_url:1.0 1.0
+        result alias:IDL:omg.org/CosNaming/NamingContextExt/URLString:1.0
+        mode OP_NORMAL
+        param in addr alias:IDL:omg.org/CosNaming/NamingContextExt/Address:1.0
+        param in sn alias:IDL:omg.org/CosNaming/NamingContextExt/StringName:1.0
+        raises IDL:omg.org/CosNaming/NamingContextExt/InvalidAddress:1.0 IDL:omg.org/CosNaming/NamingContext/InvalidName:1.0
+        contexts -
+    Operation ::CosNaming::NamingContextExt::resolve_str IDL:omg.org/CosNaming/NamingContextExt/resolve_str:1.0 1.0
+        result objref:IDL:omg.org/CORBA/Object:1.0
+        mode OP_NORMAL
+        param in n alias:IDL:omg.org/CosNaming/NamingContextExt/StringName:1.0
+        raises IDL:omg.org/CosNaming/NamingContext/NotFound:1.0 IDL:omg.org/CosNaming/NamingContext/CannotProceed:1.0 IDL:omg.org/CosNaming/NamingContext/InvalidName:1.0
+        contexts -
+Module ::IfrCommon IDL:IfrCommon:1.0 1.0
+  Struct ::IfrCommon::Time IDL:IfrCommon/Time:1.0 1.0
+      member sec ulong
+      member nsec ulong
+  Struct ::IfrCommon::TimedLong IDL:rustorb.org/IfrCommon/TimedLong:1.0 1.0
+      member tm struct:IDL:IfrCommon/Time:1.0
+      member data long
+Constant ::GLOBAL_LIMIT IDL:GLOBAL_LIMIT:1.0 1.0
+    type long
+    value 10
+Module ::IfrMapping IDL:rustorb.org/IfrMapping:1.0 1.0
+  Constant ::IfrMapping::C_SHORT IDL:rustorb.org/IfrMapping/C_SHORT:1.0 1.0
+      type short
+      value -3
+  Constant ::IfrMapping::C_USHORT IDL:rustorb.org/IfrMapping/C_USHORT:1.0 1.0
+      type ushort
+      value 3
+  Constant ::IfrMapping::C_LONG IDL:rustorb.org/IfrMapping/C_LONG:1.0 1.0
+      type long
+      value 1048576
+  Constant ::IfrMapping::C_ULONG IDL:rustorb.org/IfrMapping/C_ULONG:1.0 1.0
+      type ulong
+      value 4000000000
+  Constant ::IfrMapping::C_LONGLONG IDL:rustorb.org/IfrMapping/C_LONGLONG:1.0 1.0
+      type longlong
+      value -9000000000
+  Constant ::IfrMapping::C_ULONGLONG IDL:rustorb.org/IfrMapping/C_ULONGLONG:1.0 1.0
+      type ulonglong
+      value 18000000000000000000
+  Constant ::IfrMapping::C_FLOAT IDL:rustorb.org/IfrMapping/C_FLOAT:1.0 1.0
+      type float
+      value 1.5
+  Constant ::IfrMapping::C_DOUBLE IDL:rustorb.org/IfrMapping/C_DOUBLE:1.0 1.0
+      type double
+      value 0.25
+  Constant ::IfrMapping::C_LONGDOUBLE IDL:rustorb.org/IfrMapping/C_LONGDOUBLE:1.0 1.0
+      type longdouble
+      value 2.5
+  Constant ::IfrMapping::C_TRUE IDL:rustorb.org/IfrMapping/C_TRUE:1.0 1.0
+      type boolean
+      value TRUE
+  Constant ::IfrMapping::C_CHAR IDL:rustorb.org/IfrMapping/C_CHAR:1.0 1.0
+      type char
+      value x
+  Constant ::IfrMapping::C_WCHAR IDL:rustorb.org/IfrMapping/C_WCHAR:1.0 1.0
+      type wchar
+      value y
+  Constant ::IfrMapping::C_STRING IDL:rustorb.org/IfrMapping/C_STRING:1.0 1.0
+      type string
+      value quote " and backslash \
+  Constant ::IfrMapping::C_WSTRING IDL:rustorb.org/IfrMapping/C_WSTRING:1.0 1.0
+      type wstring
+      value wide
+  Constant ::IfrMapping::C_OCTET IDL:rustorb.org/IfrMapping/C_OCTET:1.0 1.0
+      type octet
+      value 255
+  Constant ::IfrMapping::C_FIXED IDL:rustorb.org/IfrMapping/C_FIXED:1.0 1.0
+      type fixed<4,2>
+      value 12.50
+  Enum ::IfrMapping::Color IDL:rustorb.org/IfrMapping/Color:1.0 1.0
+      members RED GREEN BLUE
+  Constant ::IfrMapping::C_ENUM IDL:rustorb.org/IfrMapping/C_ENUM:1.0 1.0
+      type enum:IDL:rustorb.org/IfrMapping/Color:1.0
+      value GREEN
+  Alias ::IfrMapping::Length IDL:rustorb.org/IfrMapping/Length:1.0 1.0
+      original long
+  Constant ::IfrMapping::C_ALIASED IDL:rustorb.org/IfrMapping/C_ALIASED:1.0 1.0
+      type alias:IDL:rustorb.org/IfrMapping/Length:1.0
+      value 7
+  Alias ::IfrMapping::Name8 IDL:rustorb.org/IfrMapping/Name8:1.0 1.0
+      original string<8>
+  Alias ::IfrMapping::WName4 IDL:rustorb.org/IfrMapping/WName4:1.0 1.0
+      original wstring<4>
+  Alias ::IfrMapping::Longs IDL:rustorb.org/IfrMapping/Longs:1.0 1.0
+      original sequence<long>
+  Alias ::IfrMapping::Times4 IDL:rustorb.org/IfrMapping/Times4:1.0 1.0
+      original sequence<struct:IDL:IfrCommon/Time:1.0,4>
+  Alias ::IfrMapping::Matrix IDL:rustorb.org/IfrMapping/Matrix:1.0 1.0
+      original array<array<long,3>,2>
+  Alias ::IfrMapping::Money IDL:rustorb.org/IfrMapping/Money:1.0 1.0
+      original fixed<9,2>
+  Alias ::IfrMapping::AnyAlias IDL:rustorb.org/IfrMapping/AnyAlias:1.0 1.0
+      original any
+  Alias ::IfrMapping::ObjAlias IDL:rustorb.org/IfrMapping/ObjAlias:1.0 1.0
+      original objref:IDL:omg.org/CORBA/Object:1.0
+  Alias ::IfrMapping::TcAlias IDL:rustorb.org/IfrMapping/TcAlias:1.0 1.0
+      original TypeCode
+  Struct ::IfrMapping::Node IDL:rustorb.org/IfrMapping/Node:1.0 1.0
+      member payload struct:IDL:rustorb.org/IfrMapping/Node/Payload:1.0
+      member children sequence<struct:IDL:rustorb.org/IfrMapping/Node:1.0>
+    Struct ::IfrMapping::Node::Payload IDL:rustorb.org/IfrMapping/Node/Payload:1.0 1.0
+        member value long
+  Union ::IfrMapping::ByColor IDL:rustorb.org/IfrMapping/ByColor:1.0 1.0
+      discriminator enum:IDL:rustorb.org/IfrMapping/Color:1.0
+      case RED rg long
+      case GREEN rg long
+      case BLUE blue string
+  Union ::IfrMapping::ByLong IDL:rustorb.org/IfrMapping/ByLong:1.0 1.0
+      discriminator long
+      case 1 one alias:IDL:rustorb.org/IfrMapping/Name8:1.0
+      case -2 two alias:IDL:rustorb.org/IfrMapping/Longs:1.0
+      case default other alias:IDL:rustorb.org/IfrMapping/Times4:1.0
+  Union ::IfrMapping::ByChar IDL:rustorb.org/IfrMapping/ByChar:1.0 1.0
+      discriminator char
+      case a a long
+  Union ::IfrMapping::ByBool IDL:rustorb.org/IfrMapping/ByBool:1.0 1.0
+      discriminator boolean
+      case TRUE yes long
+  Exception ::IfrMapping::Failed IDL:rustorb.org/IfrMapping/Failed:1.0 1.0
+      member reason string
+      member code long
+  Exception ::IfrMapping::Empty IDL:rustorb.org/IfrMapping/Empty:1.0 1.0
+  Interface ::IfrMapping::Base IDL:rustorb.org/IfrMapping/Base:1.0 1.0
+      bases -
+    Alias ::IfrMapping::Base::Names IDL:rustorb.org/IfrMapping/Base/Names:1.0 1.0
+        original sequence<string>
+    Constant ::IfrMapping::Base::LIMIT IDL:rustorb.org/IfrMapping/Base/LIMIT:1.0 1.0
+        type long
+        value 4
+    Exception ::IfrMapping::Base::Inner IDL:rustorb.org/IfrMapping/Base/Inner:1.0 1.0
+        member why long
+    Operation ::IfrMapping::Base::op IDL:rustorb.org/IfrMapping/Base/op:1.0 1.0
+        result long
+        mode OP_NORMAL
+        param in a long
+        param out b string
+        param inout c alias:IDL:rustorb.org/IfrMapping/Matrix:1.0
+        raises IDL:rustorb.org/IfrMapping/Failed:1.0 IDL:rustorb.org/IfrMapping/Base/Inner:1.0
+        contexts -
+    Operation ::IfrMapping::Base::notify IDL:rustorb.org/IfrMapping/Base/notify:1.0 1.0
+        result void
+        mode OP_ONEWAY
+        param in names alias:IDL:rustorb.org/IfrMapping/Base/Names:1.0
+        raises -
+        contexts -
+    Operation ::IfrMapping::Base::with_context IDL:rustorb.org/IfrMapping/Base/with_context:1.0 1.0
+        result void
+        mode OP_NORMAL
+        raises -
+        contexts APP USER*
+    Attribute ::IfrMapping::Base::counter IDL:rustorb.org/IfrMapping/Base/counter:1.0 1.0
+        type long
+        mode ATTR_NORMAL
+    Attribute ::IfrMapping::Base::known IDL:rustorb.org/IfrMapping/Base/known:1.0 1.0
+        type alias:IDL:rustorb.org/IfrMapping/Base/Names:1.0
+        mode ATTR_READONLY
+    Attribute ::IfrMapping::Base::plain IDL:rustorb.org/IfrMapping/Base/plain:1.0 1.0
+        type long
+        mode ATTR_READONLY
+  AbstractInterface ::IfrMapping::Shape IDL:rustorb.org/IfrMapping/Shape:1.0 1.0
+      bases -
+    Operation ::IfrMapping::Shape::area IDL:rustorb.org/IfrMapping/Shape/area:1.0 1.0
+        result double
+        mode OP_NORMAL
+        raises -
+        contexts -
+  LocalInterface ::IfrMapping::Helper IDL:rustorb.org/IfrMapping/Helper:1.0 1.0
+      bases IDL:rustorb.org/IfrMapping/Shape:1.0
+    Operation ::IfrMapping::Helper::help IDL:rustorb.org/IfrMapping/Helper/help:1.0 1.0
+        result void
+        mode OP_NORMAL
+        raises -
+        contexts -
+  Interface ::IfrMapping::Derived IDL:rustorb.org/IfrMapping/Derived:2.1 2.1
+      bases IDL:rustorb.org/IfrMapping/Base:1.0 IDL:rustorb.org/IfrMapping/Shape:1.0
+    Operation ::IfrMapping::Derived::peer IDL:rustorb.org/IfrMapping/Derived/peer:1.0 1.0
+        result objref:IDL:rustorb.org/IfrMapping/Base:1.0
+        mode OP_NORMAL
+        param in other objref:IDL:rustorb.org/IfrMapping/Base:1.0
+        raises -
+        contexts -
+  Value ::IfrMapping::Point IDL:rustorb.org/IfrMapping/Point:1.0 1.0
+      base -
+      abstract_bases -
+      supported -
+      flags abstract=0 custom=0 truncatable=0
+      factory create(long x, long y)
+    ValueMember ::IfrMapping::Point::x IDL:rustorb.org/IfrMapping/Point/x:1.0 1.0
+        type long
+        access public
+    ValueMember ::IfrMapping::Point::y IDL:rustorb.org/IfrMapping/Point/y:1.0 1.0
+        type long
+        access private
+    Operation ::IfrMapping::Point::sum IDL:rustorb.org/IfrMapping/Point/sum:1.0 1.0
+        result long
+        mode OP_NORMAL
+        raises -
+        contexts -
+  Value ::IfrMapping::Printable IDL:rustorb.org/IfrMapping/Printable:1.0 1.0
+      base -
+      abstract_bases -
+      supported -
+      flags abstract=1 custom=0 truncatable=0
+    Operation ::IfrMapping::Printable::print IDL:rustorb.org/IfrMapping/Printable/print:1.0 1.0
+        result string
+        mode OP_NORMAL
+        raises -
+        contexts -
+  Value ::IfrMapping::Point3 IDL:rustorb.org/IfrMapping/Point3:1.0 1.0
+      base IDL:rustorb.org/IfrMapping/Point:1.0
+      abstract_bases IDL:rustorb.org/IfrMapping/Printable:1.0
+      supported IDL:rustorb.org/IfrMapping/Base:1.0
+      flags abstract=0 custom=0 truncatable=1
+    ValueMember ::IfrMapping::Point3::z IDL:rustorb.org/IfrMapping/Point3/z:1.0 1.0
+        type long
+        access public
+  Value ::IfrMapping::Packed IDL:rustorb.org/IfrMapping/Packed:1.0 1.0
+      base -
+      abstract_bases -
+      supported -
+      flags abstract=0 custom=1 truncatable=0
+    ValueMember ::IfrMapping::Packed::tag IDL:rustorb.org/IfrMapping/Packed/tag:1.0 1.0
+        type octet
+        access public
+  ValueBox ::IfrMapping::LongBox IDL:rustorb.org/IfrMapping/LongBox:1.0 1.0
+      original long
+  ValueBox ::IfrMapping::NameBox IDL:rustorb.org/IfrMapping/NameBox:1.0 1.0
+      original alias:IDL:rustorb.org/IfrMapping/Name8:1.0
+  Struct ::IfrMapping::WithValues IDL:rustorb.org/IfrMapping/WithValues:1.0 1.0
+      member p value:IDL:rustorb.org/IfrMapping/Point:1.0
+      member any_value value:IDL:omg.org/CORBA/ValueBase:1.0
+  Native ::IfrMapping::Handle IDL:rustorb.org/IfrMapping/Handle:1.0 1.0
+Module ::InteropTest IDL:rustorb.org/InteropTest:1.0 1.0
+  Constant ::InteropTest::MAGIC IDL:rustorb.org/InteropTest/MAGIC:1.0 1.0
+      type long
+      value 1381323604
+  Alias ::InteropTest::LongSeq IDL:rustorb.org/InteropTest/LongSeq:1.0 1.0
+      original sequence<long>
+  Alias ::InteropTest::StringSeq IDL:rustorb.org/InteropTest/StringSeq:1.0 1.0
+      original sequence<string>
+  Alias ::InteropTest::OctetSeq IDL:rustorb.org/InteropTest/OctetSeq:1.0 1.0
+      original sequence<octet>
+  Alias ::InteropTest::LongArray IDL:rustorb.org/InteropTest/LongArray:1.0 1.0
+      original array<long,4>
+  Alias ::InteropTest::Matrix IDL:rustorb.org/InteropTest/Matrix:1.0 1.0
+      original array<array<double,3>,2>
+  Enum ::InteropTest::Color IDL:rustorb.org/InteropTest/Color:1.0 1.0
+      members RED GREEN BLUE
+  Struct ::InteropTest::Point IDL:rustorb.org/InteropTest/Point:1.0 1.0
+      member x double
+      member y double
+  Struct ::InteropTest::Record IDL:rustorb.org/InteropTest/Record:1.0 1.0
+      member id long
+      member name string
+      member hue enum:IDL:rustorb.org/InteropTest/Color:1.0
+      member pos struct:IDL:rustorb.org/InteropTest/Point:1.0
+      member values alias:IDL:rustorb.org/InteropTest/LongSeq:1.0
+      member active boolean
+  Alias ::InteropTest::RecordSeq IDL:rustorb.org/InteropTest/RecordSeq:1.0 1.0
+      original sequence<struct:IDL:rustorb.org/InteropTest/Record:1.0>
+  Union ::InteropTest::Value IDL:rustorb.org/InteropTest/Value:1.0 1.0
+      discriminator long
+      case 1 l long
+      case 2 s string
+      case 3 p struct:IDL:rustorb.org/InteropTest/Point:1.0
+      case 4 seq alias:IDL:rustorb.org/InteropTest/LongSeq:1.0
+      case 5 seq alias:IDL:rustorb.org/InteropTest/LongSeq:1.0
+      case default flag boolean
+  Union ::InteropTest::Shade IDL:rustorb.org/InteropTest/Shade:1.0 1.0
+      discriminator enum:IDL:rustorb.org/InteropTest/Color:1.0
+      case RED level octet
+      case GREEN label string
+  Exception ::InteropTest::Oops IDL:rustorb.org/InteropTest/Oops:1.0 1.0
+      member code long
+      member reason string
+  Exception ::InteropTest::DivideByZero IDL:rustorb.org/InteropTest/DivideByZero:1.0 1.0
+  Interface ::InteropTest::Callback IDL:rustorb.org/InteropTest/Callback:1.0 1.0
+      bases -
+    Operation ::InteropTest::Callback::notify IDL:rustorb.org/InteropTest/Callback/notify:1.0 1.0
+        result string
+        mode OP_NORMAL
+        param in message string
+        raises -
+        contexts -
+  Interface ::InteropTest::Echo IDL:rustorb.org/InteropTest/Echo:1.0 1.0
+      bases -
+    Operation ::InteropTest::Echo::echo_boolean IDL:rustorb.org/InteropTest/Echo/echo_boolean:1.0 1.0
+        result boolean
+        mode OP_NORMAL
+        param in v boolean
+        raises -
+        contexts -
+    Operation ::InteropTest::Echo::echo_octet IDL:rustorb.org/InteropTest/Echo/echo_octet:1.0 1.0
+        result octet
+        mode OP_NORMAL
+        param in v octet
+        raises -
+        contexts -
+    Operation ::InteropTest::Echo::echo_char IDL:rustorb.org/InteropTest/Echo/echo_char:1.0 1.0
+        result char
+        mode OP_NORMAL
+        param in v char
+        raises -
+        contexts -
+    Operation ::InteropTest::Echo::echo_wchar IDL:rustorb.org/InteropTest/Echo/echo_wchar:1.0 1.0
+        result wchar
+        mode OP_NORMAL
+        param in v wchar
+        raises -
+        contexts -
+    Operation ::InteropTest::Echo::echo_short IDL:rustorb.org/InteropTest/Echo/echo_short:1.0 1.0
+        result short
+        mode OP_NORMAL
+        param in v short
+        raises -
+        contexts -
+    Operation ::InteropTest::Echo::echo_ushort IDL:rustorb.org/InteropTest/Echo/echo_ushort:1.0 1.0
+        result ushort
+        mode OP_NORMAL
+        param in v ushort
+        raises -
+        contexts -
+    Operation ::InteropTest::Echo::echo_long IDL:rustorb.org/InteropTest/Echo/echo_long:1.0 1.0
+        result long
+        mode OP_NORMAL
+        param in v long
+        raises -
+        contexts -
+    Operation ::InteropTest::Echo::echo_ulong IDL:rustorb.org/InteropTest/Echo/echo_ulong:1.0 1.0
+        result ulong
+        mode OP_NORMAL
+        param in v ulong
+        raises -
+        contexts -
+    Operation ::InteropTest::Echo::echo_longlong IDL:rustorb.org/InteropTest/Echo/echo_longlong:1.0 1.0
+        result longlong
+        mode OP_NORMAL
+        param in v longlong
+        raises -
+        contexts -
+    Operation ::InteropTest::Echo::echo_ulonglong IDL:rustorb.org/InteropTest/Echo/echo_ulonglong:1.0 1.0
+        result ulonglong
+        mode OP_NORMAL
+        param in v ulonglong
+        raises -
+        contexts -
+    Operation ::InteropTest::Echo::echo_float IDL:rustorb.org/InteropTest/Echo/echo_float:1.0 1.0
+        result float
+        mode OP_NORMAL
+        param in v float
+        raises -
+        contexts -
+    Operation ::InteropTest::Echo::echo_double IDL:rustorb.org/InteropTest/Echo/echo_double:1.0 1.0
+        result double
+        mode OP_NORMAL
+        param in v double
+        raises -
+        contexts -
+    Operation ::InteropTest::Echo::echo_string IDL:rustorb.org/InteropTest/Echo/echo_string:1.0 1.0
+        result string
+        mode OP_NORMAL
+        param in v string
+        raises -
+        contexts -
+    Operation ::InteropTest::Echo::echo_wstring IDL:rustorb.org/InteropTest/Echo/echo_wstring:1.0 1.0
+        result wstring
+        mode OP_NORMAL
+        param in v wstring
+        raises -
+        contexts -
+    Operation ::InteropTest::Echo::echo_color IDL:rustorb.org/InteropTest/Echo/echo_color:1.0 1.0
+        result enum:IDL:rustorb.org/InteropTest/Color:1.0
+        mode OP_NORMAL
+        param in v enum:IDL:rustorb.org/InteropTest/Color:1.0
+        raises -
+        contexts -
+    Operation ::InteropTest::Echo::echo_point IDL:rustorb.org/InteropTest/Echo/echo_point:1.0 1.0
+        result struct:IDL:rustorb.org/InteropTest/Point:1.0
+        mode OP_NORMAL
+        param in v struct:IDL:rustorb.org/InteropTest/Point:1.0
+        raises -
+        contexts -
+    Operation ::InteropTest::Echo::echo_record IDL:rustorb.org/InteropTest/Echo/echo_record:1.0 1.0
+        result struct:IDL:rustorb.org/InteropTest/Record:1.0
+        mode OP_NORMAL
+        param in v struct:IDL:rustorb.org/InteropTest/Record:1.0
+        raises -
+        contexts -
+    Operation ::InteropTest::Echo::echo_records IDL:rustorb.org/InteropTest/Echo/echo_records:1.0 1.0
+        result alias:IDL:rustorb.org/InteropTest/RecordSeq:1.0
+        mode OP_NORMAL
+        param in v alias:IDL:rustorb.org/InteropTest/RecordSeq:1.0
+        raises -
+        contexts -
+    Operation ::InteropTest::Echo::echo_value IDL:rustorb.org/InteropTest/Echo/echo_value:1.0 1.0
+        result union:IDL:rustorb.org/InteropTest/Value:1.0
+        mode OP_NORMAL
+        param in v union:IDL:rustorb.org/InteropTest/Value:1.0
+        raises -
+        contexts -
+    Operation ::InteropTest::Echo::echo_shade IDL:rustorb.org/InteropTest/Echo/echo_shade:1.0 1.0
+        result union:IDL:rustorb.org/InteropTest/Shade:1.0
+        mode OP_NORMAL
+        param in v union:IDL:rustorb.org/InteropTest/Shade:1.0
+        raises -
+        contexts -
+    Operation ::InteropTest::Echo::echo_long_array IDL:rustorb.org/InteropTest/Echo/echo_long_array:1.0 1.0
+        result alias:IDL:rustorb.org/InteropTest/LongArray:1.0
+        mode OP_NORMAL
+        param in v alias:IDL:rustorb.org/InteropTest/LongArray:1.0
+        raises -
+        contexts -
+    Operation ::InteropTest::Echo::echo_matrix IDL:rustorb.org/InteropTest/Echo/echo_matrix:1.0 1.0
+        result alias:IDL:rustorb.org/InteropTest/Matrix:1.0
+        mode OP_NORMAL
+        param in v alias:IDL:rustorb.org/InteropTest/Matrix:1.0
+        raises -
+        contexts -
+    Operation ::InteropTest::Echo::echo_long_seq IDL:rustorb.org/InteropTest/Echo/echo_long_seq:1.0 1.0
+        result alias:IDL:rustorb.org/InteropTest/LongSeq:1.0
+        mode OP_NORMAL
+        param in v alias:IDL:rustorb.org/InteropTest/LongSeq:1.0
+        raises -
+        contexts -
+    Operation ::InteropTest::Echo::echo_string_seq IDL:rustorb.org/InteropTest/Echo/echo_string_seq:1.0 1.0
+        result alias:IDL:rustorb.org/InteropTest/StringSeq:1.0
+        mode OP_NORMAL
+        param in v alias:IDL:rustorb.org/InteropTest/StringSeq:1.0
+        raises -
+        contexts -
+    Operation ::InteropTest::Echo::echo_octets IDL:rustorb.org/InteropTest/Echo/echo_octets:1.0 1.0
+        result alias:IDL:rustorb.org/InteropTest/OctetSeq:1.0
+        mode OP_NORMAL
+        param in v alias:IDL:rustorb.org/InteropTest/OctetSeq:1.0
+        raises -
+        contexts -
+    Operation ::InteropTest::Echo::swap IDL:rustorb.org/InteropTest/Echo/swap:1.0 1.0
+        result long
+        mode OP_NORMAL
+        param inout a long
+        param inout b long
+        raises -
+        contexts -
+    Operation ::InteropTest::Echo::divide IDL:rustorb.org/InteropTest/Echo/divide:1.0 1.0
+        result long
+        mode OP_NORMAL
+        param in a long
+        param in b long
+        param out remainder long
+        raises IDL:rustorb.org/InteropTest/DivideByZero:1.0
+        contexts -
+    Operation ::InteropTest::Echo::make IDL:rustorb.org/InteropTest/Echo/make:1.0 1.0
+        result void
+        mode OP_NORMAL
+        param in x long
+        param out p struct:IDL:rustorb.org/InteropTest/Point:1.0
+        param out r struct:IDL:rustorb.org/InteropTest/Record:1.0
+        raises -
+        contexts -
+    Operation ::InteropTest::Echo::fail IDL:rustorb.org/InteropTest/Echo/fail:1.0 1.0
+        result void
+        mode OP_NORMAL
+        param in code long
+        param in reason string
+        raises IDL:rustorb.org/InteropTest/Oops:1.0
+        contexts -
+    Operation ::InteropTest::Echo::fail_system IDL:rustorb.org/InteropTest/Echo/fail_system:1.0 1.0
+        result void
+        mode OP_NORMAL
+        raises -
+        contexts -
+    Attribute ::InteropTest::Echo::counter IDL:rustorb.org/InteropTest/Echo/counter:1.0 1.0
+        type long
+        mode ATTR_NORMAL
+    Attribute ::InteropTest::Echo::name IDL:rustorb.org/InteropTest/Echo/name:1.0 1.0
+        type string
+        mode ATTR_READONLY
+    Operation ::InteropTest::Echo::post IDL:rustorb.org/InteropTest/Echo/post:1.0 1.0
+        result void
+        mode OP_ONEWAY
+        param in message string
+        raises -
+        contexts -
+    Operation ::InteropTest::Echo::posted IDL:rustorb.org/InteropTest/Echo/posted:1.0 1.0
+        result alias:IDL:rustorb.org/InteropTest/StringSeq:1.0
+        mode OP_NORMAL
+        raises -
+        contexts -
+    Operation ::InteropTest::Echo::self_ref IDL:rustorb.org/InteropTest/Echo/self_ref:1.0 1.0
+        result objref:IDL:rustorb.org/InteropTest/Echo:1.0
+        mode OP_NORMAL
+        raises -
+        contexts -
+    Operation ::InteropTest::Echo::echo_ref IDL:rustorb.org/InteropTest/Echo/echo_ref:1.0 1.0
+        result objref:IDL:rustorb.org/InteropTest/Echo:1.0
+        mode OP_NORMAL
+        param in other objref:IDL:rustorb.org/InteropTest/Echo:1.0
+        raises -
+        contexts -
+    Operation ::InteropTest::Echo::is_nil IDL:rustorb.org/InteropTest/Echo/is_nil:1.0 1.0
+        result boolean
+        mode OP_NORMAL
+        param in other objref:IDL:rustorb.org/InteropTest/Echo:1.0
+        raises -
+        contexts -
+    Operation ::InteropTest::Echo::call_back IDL:rustorb.org/InteropTest/Echo/call_back:1.0 1.0
+        result string
+        mode OP_NORMAL
+        param in cb objref:IDL:rustorb.org/InteropTest/Callback:1.0
+        param in message string
+        raises -
+        contexts -
+    Operation ::InteropTest::Echo::register_callback IDL:rustorb.org/InteropTest/Echo/register_callback:1.0 1.0
+        result void
+        mode OP_NORMAL
+        param in cb objref:IDL:rustorb.org/InteropTest/Callback:1.0
+        raises -
+        contexts -
+    Operation ::InteropTest::Echo::trigger IDL:rustorb.org/InteropTest/Echo/trigger:1.0 1.0
+        result string
+        mode OP_NORMAL
+        param in message string
+        raises IDL:rustorb.org/InteropTest/Oops:1.0
+        contexts -
+    Operation ::InteropTest::Echo::shutdown IDL:rustorb.org/InteropTest/Echo/shutdown:1.0 1.0
+        result void
+        mode OP_ONEWAY
+        raises -
+        contexts -
+Module ::ValueTest IDL:ValueTest:1.0 1.0
+  Value ::ValueTest::Point IDL:ValueTest/Point:1.0 1.0
+      base -
+      abstract_bases -
+      supported -
+      flags abstract=0 custom=0 truncatable=0
+    ValueMember ::ValueTest::Point::x IDL:ValueTest/Point/x:1.0 1.0
+        type long
+        access public
+    ValueMember ::ValueTest::Point::y IDL:ValueTest/Point/y:1.0 1.0
+        type long
+        access public
+  Value ::ValueTest::Point3 IDL:ValueTest/Point3:1.0 1.0
+      base IDL:ValueTest/Point:1.0
+      abstract_bases -
+      supported -
+      flags abstract=0 custom=0 truncatable=1
+    ValueMember ::ValueTest::Point3::z IDL:ValueTest/Point3/z:1.0 1.0
+        type long
+        access public
+    ValueMember ::ValueTest::Point3::label IDL:ValueTest/Point3/label:1.0 1.0
+        type string
+        access private
+  Value ::ValueTest::Node IDL:ValueTest/Node:1.0 1.0
+      base -
+      abstract_bases -
+      supported -
+      flags abstract=0 custom=0 truncatable=0
+    ValueMember ::ValueTest::Node::id IDL:ValueTest/Node/id:1.0 1.0
+        type long
+        access public
+    ValueMember ::ValueTest::Node::next IDL:ValueTest/Node/next:1.0 1.0
+        type value:IDL:ValueTest/Node:1.0
+        access public
+  Struct ::ValueTest::Pair IDL:ValueTest/Pair:1.0 1.0
+      member first value:IDL:ValueTest/Point:1.0
+      member second value:IDL:ValueTest/Point:1.0
+  Alias ::ValueTest::PointSeq IDL:ValueTest/PointSeq:1.0 1.0
+      original sequence<value:IDL:ValueTest/Point:1.0>
+  Value ::ValueTest::Shape IDL:ValueTest/Shape:1.0 1.0
+      base -
+      abstract_bases -
+      supported -
+      flags abstract=0 custom=0 truncatable=0
+    ValueMember ::ValueTest::Shape::name IDL:ValueTest/Shape/name:1.0 1.0
+        type string
+        access public
+    ValueMember ::ValueTest::Shape::points IDL:ValueTest/Shape/points:1.0 1.0
+        type alias:IDL:ValueTest/PointSeq:1.0
+        access public
+    ValueMember ::ValueTest::Shape::center IDL:ValueTest/Shape/center:1.0 1.0
+        type value:IDL:ValueTest/Point:1.0
+        access public
+    ValueMember ::ValueTest::Shape::area IDL:ValueTest/Shape/area:1.0 1.0
+        type double
+        access public
+  ValueBox ::ValueTest::LongBox IDL:ValueTest/LongBox:1.0 1.0
+      original long
+  ValueBox ::ValueTest::StringBox IDL:ValueTest/StringBox:1.0 1.0
+      original string
+  ValueBox ::ValueTest::PairBox IDL:ValueTest/PairBox:1.0 1.0
+      original struct:IDL:ValueTest/Pair:1.0
+  Interface ::ValueTest::Counter IDL:ValueTest/Counter:1.0 1.0
+      bases -
+    Operation ::ValueTest::Counter::count IDL:ValueTest/Counter/count:1.0 1.0
+        result long
+        mode OP_NORMAL
+        raises -
+        contexts -
+  Value ::ValueTest::Tally IDL:ValueTest/Tally:1.0 1.0
+      base -
+      abstract_bases -
+      supported IDL:ValueTest/Counter:1.0
+      flags abstract=0 custom=0 truncatable=0
+    ValueMember ::ValueTest::Tally::n IDL:ValueTest/Tally/n:1.0 1.0
+        type long
+        access public
+  Value ::ValueTest::Account IDL:ValueTest/Account:1.0 1.0
+      base -
+      abstract_bases -
+      supported -
+      flags abstract=0 custom=0 truncatable=0
+      factory init(long balance)
+    ValueMember ::ValueTest::Account::balance IDL:ValueTest/Account/balance:1.0 1.0
+        type long
+        access public
+    Operation ::ValueTest::Account::doubled IDL:ValueTest/Account/doubled:1.0 1.0
+        result long
+        mode OP_NORMAL
+        raises -
+        contexts -
+  Interface ::ValueTest::ValueEcho IDL:ValueTest/ValueEcho:1.0 1.0
+      bases -
+    Operation ::ValueTest::ValueEcho::echo_point IDL:ValueTest/ValueEcho/echo_point:1.0 1.0
+        result value:IDL:ValueTest/Point:1.0
+        mode OP_NORMAL
+        param in p value:IDL:ValueTest/Point:1.0
+        raises -
+        contexts -
+    Operation ::ValueTest::ValueEcho::echo_pair IDL:ValueTest/ValueEcho/echo_pair:1.0 1.0
+        result struct:IDL:ValueTest/Pair:1.0
+        mode OP_NORMAL
+        param in p struct:IDL:ValueTest/Pair:1.0
+        raises -
+        contexts -
+    Operation ::ValueTest::ValueEcho::echo_node IDL:ValueTest/ValueEcho/echo_node:1.0 1.0
+        result value:IDL:ValueTest/Node:1.0
+        mode OP_NORMAL
+        param in n value:IDL:ValueTest/Node:1.0
+        raises -
+        contexts -
+    Operation ::ValueTest::ValueEcho::echo_shape IDL:ValueTest/ValueEcho/echo_shape:1.0 1.0
+        result value:IDL:ValueTest/Shape:1.0
+        mode OP_NORMAL
+        param in s value:IDL:ValueTest/Shape:1.0
+        raises -
+        contexts -
+    Operation ::ValueTest::ValueEcho::echo_points IDL:ValueTest/ValueEcho/echo_points:1.0 1.0
+        result alias:IDL:ValueTest/PointSeq:1.0
+        mode OP_NORMAL
+        param in s alias:IDL:ValueTest/PointSeq:1.0
+        raises -
+        contexts -
+    Operation ::ValueTest::ValueEcho::same IDL:ValueTest/ValueEcho/same:1.0 1.0
+        result boolean
+        mode OP_NORMAL
+        param in a value:IDL:ValueTest/Point:1.0
+        param in b value:IDL:ValueTest/Point:1.0
+        raises -
+        contexts -
+    Operation ::ValueTest::ValueEcho::count_nodes IDL:ValueTest/ValueEcho/count_nodes:1.0 1.0
+        result long
+        mode OP_NORMAL
+        param in n value:IDL:ValueTest/Node:1.0
+        raises -
+        contexts -
+    Operation ::ValueTest::ValueEcho::echo_long_box IDL:ValueTest/ValueEcho/echo_long_box:1.0 1.0
+        result value_box:IDL:ValueTest/LongBox:1.0
+        mode OP_NORMAL
+        param in b value_box:IDL:ValueTest/LongBox:1.0
+        raises -
+        contexts -
+    Operation ::ValueTest::ValueEcho::echo_string_box IDL:ValueTest/ValueEcho/echo_string_box:1.0 1.0
+        result value_box:IDL:ValueTest/StringBox:1.0
+        mode OP_NORMAL
+        param in b value_box:IDL:ValueTest/StringBox:1.0
+        raises -
+        contexts -
+    Operation ::ValueTest::ValueEcho::echo_pair_box IDL:ValueTest/ValueEcho/echo_pair_box:1.0 1.0
+        result value_box:IDL:ValueTest/PairBox:1.0
+        mode OP_NORMAL
+        param in b value_box:IDL:ValueTest/PairBox:1.0
+        raises -
+        contexts -
+    Operation ::ValueTest::ValueEcho::echo_any IDL:ValueTest/ValueEcho/echo_any:1.0 1.0
+        result any
+        mode OP_NORMAL
+        param in a any
+        raises -
+        contexts -
+    Operation ::ValueTest::ValueEcho::echo_tally IDL:ValueTest/ValueEcho/echo_tally:1.0 1.0
+        result value:IDL:ValueTest/Tally:1.0
+        mode OP_NORMAL
+        param in t value:IDL:ValueTest/Tally:1.0
+        raises -
+        contexts -
+    Operation ::ValueTest::ValueEcho::call_count IDL:ValueTest/ValueEcho/call_count:1.0 1.0
+        result long
+        mode OP_NORMAL
+        param in c objref:IDL:ValueTest/Counter:1.0
+        raises -
+        contexts -
+    Operation ::ValueTest::ValueEcho::account_doubled IDL:ValueTest/ValueEcho/account_doubled:1.0 1.0
+        result long
+        mode OP_NORMAL
+        param in a value:IDL:ValueTest/Account:1.0
+        raises -
+        contexts -
+    Operation ::ValueTest::ValueEcho::make_account IDL:ValueTest/ValueEcho/make_account:1.0 1.0
+        result value:IDL:ValueTest/Account:1.0
+        mode OP_NORMAL
+        param in balance long
+        raises -
+        contexts -
+    Operation ::ValueTest::ValueEcho::shutdown IDL:ValueTest/ValueEcho/shutdown:1.0 1.0
+        result void
+        mode OP_ONEWAY
+        raises -
+        contexts -
+== repository
+lookup_id Echo -> Interface ::InteropTest::Echo
+lookup_id unknown -> -
+lookup ::InteropTest::Point -> Struct ::InteropTest::Point
+lookup InteropTest::Echo::echo_long -> Operation ::InteropTest::Echo::echo_long
+lookup_name Color -> ::IfrMapping::Color ::InteropTest::Color
+get_primitive pk_long -> long
+get_canonical_typecode Record -> struct:IDL:rustorb.org/InteropTest/Record:1.0 members=6
+is_a Echo -> True
+describe_interface Echo -> IDL:rustorb.org/InteropTest/Echo:1.0 operations=39 attributes=2 first=echo_boolean
+describe Echo -> Interface
+create_struct NO_IMPLEMENT minor 0x00000000
+destroy NO_IMPLEMENT minor 0x00000000
+== get_interface
+ifr/rustorb -> IDL:rustorb.org/InteropTest/Echo:1.0
+ifr/rustorbpy -> IDL:rustorb.org/InteropTest/Echo:1.0
+ifr/omniorbpy -> IDL:rustorb.org/InteropTest/Echo:1.0
+ifr/omniorb-cpp -> IDL:rustorb.org/InteropTest/Echo:1.0
+ifr/jacorb -> IDL:rustorb.org/InteropTest/Echo:1.0
+noifr/rustorb INTF_REPOS minor 0x4f4d0001
+noifr/rustorbpy INTF_REPOS minor 0x4f4d0001
+noifr/omniorbpy INTF_REPOS minor 0x41540027
+noifr/omniorb-cpp INTF_REPOS minor 0x41540027
+noifr/jacorb INITIALIZE minor 0x00000000
+== the client has no InterfaceRepository
+== get_interface
+ifr/rustorb -> IDL:rustorb.org/InteropTest/Echo:1.0
+ifr/rustorbpy -> IDL:rustorb.org/InteropTest/Echo:1.0
+ifr/omniorbpy -> IDL:rustorb.org/InteropTest/Echo:1.0
+ifr/omniorb-cpp -> IDL:rustorb.org/InteropTest/Echo:1.0
+ifr/jacorb -> IDL:rustorb.org/InteropTest/Echo:1.0
+noifr/rustorb INTF_REPOS minor 0x4f4d0001
+noifr/rustorbpy INTF_REPOS minor 0x4f4d0001
+noifr/omniorbpy INTF_REPOS minor 0x41540027
+noifr/omniorb-cpp INTF_REPOS minor 0x41540027
+noifr/jacorb INITIALIZE minor 0x00000000

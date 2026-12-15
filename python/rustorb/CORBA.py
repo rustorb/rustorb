@@ -856,7 +856,17 @@ class Object(object):
         return _rt.narrow(self, cls, checked=False)
 
     def _get_interface(self):
-        raise NO_IMPLEMENT(0, COMPLETED_NO)
+        """The ``CORBA.InterfaceDef`` of the object, from the Interface
+        Repository of the server's ORB (the implicit operation
+        ``_interface``), or None. A server without an Interface Repository
+        raises ``INTF_REPOS``."""
+        _NP_load_ir()
+        from . import _rt
+
+        op = _ir_operations.get("_interface")
+        if op is None:
+            op = _ir_operations["_interface"] = _rt.Operation("_interface", (), (_tc_InterfaceDef,))
+        return self._invoke(op, ())
 
     # -- the DII --
 
@@ -1358,7 +1368,19 @@ class ORB(object):
         return NVList()
 
     def create_operation_list(self, oper):
-        raise NO_IMPLEMENT(0, COMPLETED_NO)
+        """An ``NVList`` for calling the operation ``oper`` (a
+        ``CORBA.OperationDef`` of an Interface Repository) with the DII:
+        one ``NamedValue`` per parameter, in order, with its name, mode
+        (``ARG_IN``, ``ARG_OUT``, ``ARG_INOUT``) and an ``Any`` of its
+        type with no value yet (set ``argument`` of the ``in`` and
+        ``inout`` ones before the call)."""
+        _NP_load_ir()
+        if oper is None:
+            raise BAD_PARAM(0, COMPLETED_NO)
+        modes = {PARAM_IN: ARG_IN, PARAM_OUT: ARG_OUT, PARAM_INOUT: ARG_INOUT}
+        return NVList(
+            NamedValue(p.name, Any(p.type, None), modes[p.mode]) for p in oper._get_params()
+        )
 
     def create_named_value(self, name, value, flags):
         return NamedValue(name, value, flags)
@@ -1611,7 +1633,7 @@ class ORB(object):
             modifier=type_modifier,
             base=concrete_base,
             members=[
-                (m.name, m.type, m.access) if isinstance(m, ValueMember) else tuple(m)[:3]
+                (m.name, m.type, m.access) if isinstance(m, _types.Struct) else tuple(m)[:3]
                 for m in members
             ],
         )
@@ -1678,58 +1700,11 @@ class ORB(object):
         return "<CORBA.ORB %r>" % self._id
 
 
-class StructMember(_types.Struct):
-    """A member for ``ORB.create_struct_tc``: ``name``, ``type`` and
-    ``type_def`` (unused, may be None)."""
-
-    _NP_RepositoryId = "IDL:omg.org/CORBA/StructMember:1.0"
-    _NP_members = ("name", "type", "type_def")
-
-    def __init__(self, name, type, type_def=None):  # noqa: A002
-        self.name = name
-        self.type = type
-        self.type_def = type_def
-
-
-class UnionMember(_types.Struct):
-    """A member for ``ORB.create_union_tc``: ``name``, ``label`` (an Any;
-    the octet 0 for the default member), ``type`` and ``type_def``."""
-
-    _NP_RepositoryId = "IDL:omg.org/CORBA/UnionMember:1.0"
-    _NP_members = ("name", "label", "type", "type_def")
-
-    def __init__(self, name, label, type, type_def=None):  # noqa: A002
-        self.name = name
-        self.label = label
-        self.type = type
-        self.type_def = type_def
-
-
-class ValueMember(_types.Struct):
-    """A member for ``ORB.create_value_tc``."""
-
-    _NP_RepositoryId = "IDL:omg.org/CORBA/ValueMember:1.0"
-    _NP_members = ("name", "id", "defined_in", "version", "type", "type_def", "access")
-
-    def __init__(
-        self, name, id, defined_in, version, type, type_def=None, access=PUBLIC_MEMBER
-    ):  # noqa: A002
-        self.name = name
-        self.id = id
-        self.defined_in = defined_in
-        self.version = version
-        self.type = type
-        self.type_def = type_def
-        self.access = access
-
-
 def _member_fields(m, n):
     """(name, type) of a StructMember, (name, label, type) of a
     UnionMember, or the same from a tuple."""
-    if isinstance(m, StructMember):
-        return m.name, m.type
-    if isinstance(m, UnionMember):
-        return m.name, m.label, m.type
+    if isinstance(m, _types.Struct):
+        return (m.name, m.type) if n == 2 else (m.name, m.label, m.type)
     return tuple(m)[:n]
 
 
@@ -1821,3 +1796,67 @@ def _destroy_orbs():
             orb.destroy()
         except Exception:  # already destroyed
             pass
+
+
+# ---------------------------------------------------------------------------
+# The Interface Repository
+#
+# The standard mapping puts the IFR's types and interfaces (Repository,
+# InterfaceDef, DefinitionKind, StructMember...) into the CORBA module. They
+# are the stubs rustorb-idl generates from the IFR IDL that rustorb-ifr
+# serves (ir_idl.py, python/generate-ir.sh), loaded into this module (and
+# CORBA__POA) the first time one of their names is used, so that importing
+# CORBA does not pay for them.
+
+_ir_state = None  # None, "loading" or "loaded"
+_ir_lock = _threading.RLock()
+_ir_operations: dict = {}
+
+
+def _NP_load_ir():
+    """Load the Interface Repository definitions into this module."""
+    global _ir_state
+    if _ir_state == "loaded":
+        return
+    with _ir_lock:
+        if _ir_state is not None:
+            return
+        _ir_state = "loading"
+        import importlib
+        import sys as _sys
+
+        from . import CORBA__POA, _rt
+
+        this = _sys.modules[__name__]
+        saved = {n: _rt._modules.get(n) for n in ("CORBA", "CORBA__POA")}
+        _rt._modules["CORBA"] = this
+        _rt._modules["CORBA__POA"] = CORBA__POA
+        try:
+            importlib.import_module(__package__ + ".ir_idl")
+        except BaseException:
+            _ir_state = None
+            raise
+        finally:
+            for n, m in saved.items():
+                if m is None:
+                    del _rt._modules[n]
+                else:
+                    _rt._modules[n] = m
+        # The members of create_struct_tc, create_union_tc and
+        # create_value_tc: type_def (and access) may be left out.
+        g = globals()
+        g["StructMember"].__init__.__defaults__ = (None,)
+        g["UnionMember"].__init__.__defaults__ = (None,)
+        g["ValueMember"].__init__.__defaults__ = (None, PUBLIC_MEMBER)
+        _ir_state = "loaded"
+
+
+def __getattr__(name):
+    # A name of the Interface Repository: load them all.
+    if not name.startswith("__") and _ir_state is None:
+        _NP_load_ir()
+        try:
+            return globals()[name]
+        except KeyError:
+            pass
+    raise AttributeError("module %r has no attribute %r" % (__name__, name))

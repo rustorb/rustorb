@@ -14,6 +14,7 @@ rustorb の Python パッケージ `rustorb` のうち、ORB 本体をつなぐ�
 | `python/rustorb/BiDirPolicy.py` | 双方向 GIOP の `BidirectionalPolicy`（[bidir-giop.md](bidir-giop.md)） |
 | `python/rustorb/PortableServer.py` | `Servant`（`_this`、`_default_POA`）、`POA`、`POAManager`、`Current`、ポリシーの値と `create_*_policy`、`ForwardRequest` と POA の例外 |
 | `python/rustorb/PortableServer__POA.py` | `ServantActivator`、`ServantLocator`、`AdapterActivator` のスケルトン |
+| `python/rustorb/ir_idl.py`、`CORBA__POA.py` | Interface Repository のスタブとスケルトン（`CORBA.Repository`、`CORBA.InterfaceDef` など）。`crates/rustorb-ifr/idl/InterfaceRepository.idl` から `python/generate-ir.sh` で生成し、最初に使ったときに `CORBA`・`CORBA__POA` に読み込む（下の「Interface Repository」） |
 | `python/rustorb/_native.pyi` | ネイティブモジュールの型スタブ |
 | `python/pyproject.toml` | maturin でホイールを作る設定（`pip install ./python`） |
 | `python/build-native.sh` | ネイティブモジュールをビルドしてソースツリーの `python/rustorb/` に置く（テスト用） |
@@ -137,11 +138,32 @@ class Handler(Demo__POA.AMI_CalcHandler):
 calc.sendc_add(handler_ref, 1, 2)          # 待たずに返る
 ```
 
+## Interface Repository
+
+標準の Python マッピングどおり、IFR の型とインターフェース（`Repository`、`InterfaceDef`、`OperationDef`、`DefinitionKind`、`StructMember` など）は `CORBA` モジュールにあり、スケルトンは `rustorb.CORBA__POA` にある。中身は rustorb-ifr が提供する IDL（`crates/rustorb-ifr/idl/InterfaceRepository.idl`）を `rustorb-idl -bpython` で生成した `rustorb/ir_idl.py`。
+
+```python
+repo = orb.resolve_initial_references("InterfaceRepository")._narrow(CORBA.Repository)
+echo = repo.lookup_id("IDL:Demo/Echo:1.0")._narrow(CORBA.InterfaceDef)
+for op in echo.describe_interface().operations: ...
+
+idef = obj._get_interface()                      # サーバーの IFR にある InterfaceDef
+op = idef.lookup("divide")._narrow(CORBA.OperationDef)
+args = orb.create_operation_list(op)             # DII の NVList（値は未設定）
+```
+
+- **遅延読み込み**：生成コードは 3000 行ほどあり、読み込みに 20 ms 前後かかる（`import rustorb.CORBA` 全体の倍近く）。IFR を使わないプログラムが払わないように、`CORBA` と `CORBA__POA` の名前が見つからないとき（モジュールの `__getattr__`）に初めて読み込む。`CORBA.Repository` と書くだけで読み込まれ、`_get_interface()`・`create_operation_list()` も先に読み込む。`dir(CORBA)` には読み込むまで出ない
+- **`StructMember`・`UnionMember`・`ValueMember`**：`ORB.create_struct_tc` などに渡すこれらのクラスは IFR の IDL の型なので、手書きのものをやめ、生成したクラスにした（IFR から受け取った値と同じクラスになる）。以前どおり `type_def`（`ValueMember` は `access` も）を省けるように、読み込んだあとで既定値を付ける。`create_*_tc` は生成クラスかどうかを読み込まずに判別する
+- **`_get_interface()`**：暗黙の操作 `_interface` を送り、返ってきた参照を IFR のスタブ（`CORBA._objref_InterfaceDef` かその派生）で返す。サーバー側の `_interface` はコア（#306）が答えるので、Python のサーバントは何もしなくてよい。サーバーに IFR がなければ `INTF_REPOS`。クライアント自身の IFR に問い合わせ直すことはしない（コアと同じ）
+- **`ORB.create_operation_list(oper)`**：`OperationDef` の `_get_params()` を1回呼び、引数ごとに `NamedValue(名前, Any(型, None), ARG_IN/ARG_OUT/ARG_INOUT)` を並べた `NVList` を返す。`in`・`inout` の値は `argument` に `Any` を入れ直してから `_create_request` に渡す。nil は `BAD_PARAM`
+- omniORBpy 互換シムには、omniORBpy が IFR のスタブを置く `omniORB.ir_idl` がある（読み込むだけ）
+
 ## テスト
 
 - `python/tests/test_orb.py`：同じプロセスにサーバー用とクライアント用の2つの ORB を作り、ループバックの TCP 越しに `InteropTest.idl` と `python/tests/idl/NativeTest.idl`（char の列、上限付きの型、fixed、再帰構造体、予約語の名前、boolean・char の判別子、`Object`）を呼ぶ。POA の各操作、servant manager、POAManager の状態、同一 ORB 内の呼び出しも確かめる。CI では `RUSTORB_REQUIRE_NATIVE=1` でネイティブモジュールと idl\_parser が必須
 - `python/tests/test_dynany.py`：`rustorb.DynamicAny`（[dynany.md](dynany.md)）。生成コードの型の DynAny、valuetype の共有と循環、切り詰め
 - `python/tests/test_dii.py`：DII と DSI（[dii-dsi.md](dii-dsi.md)）
+- `python/tests/test_ifr.py`：IFR のスタブ、`_get_interface()`、`create_operation_list()`。rustorb-ifr のデーモン（`target/debug/rustorb-ifr`、`RUSTORB_IFR` で変えられる）を空いたポートで起動し、`crates/rustorb-ifr/tests/data` を読ませる。Python で書いた `Repository`（`CORBA__POA` のスケルトン）を IFR にしたサーバーと、IFR のないサーバーも使う。生成した `ir_idl.py` が最新かも確かめる
 - `python/tests/test_pi.py`：Portable Interceptors（各点の順、サービスコンテキスト、PICurrent、`ForwardRequest`、IOR インターセプター、DII / DSI の引数、`Codec`）
 - 相互接続：`interop/impls/rustorbpy`（omniORBpy のクライアント・サーバーの import を替えただけのもの）を、omniORB C++・omniORBpy・rustorb（Rust）とすべての組み合わせで、omniNames と rustorb-names の両方、GIOP 1.1 でも回す
 - POA プローブ・naming check・wire probe：`interop/impls/rustorbpy` の `poa_probe_server.py` と `naming_check.py`（omniORBpy のものの import を替え、servant manager と AdapterActivator はサーバントのまま渡す）で `run-poa-probe.sh`・`run-naming-check.sh`（omniNames と rustorb-names）・`run-wire-probe.sh` を回し、Rust と同じ期待出力と一致する

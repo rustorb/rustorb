@@ -125,6 +125,16 @@ class ModuleTest(unittest.TestCase):
         self.assertEqual(CosNaming.NamingContext._NP_RepositoryId,
                          "IDL:omg.org/CosNaming/NamingContext:1.0")
 
+    def test_ir_idl(self):
+        # omniORBpy's IFR stubs: import omniORB.ir_idl, then CORBA.Repository.
+        import omniORB.ir_idl
+        from omniORB import CORBA
+
+        self.assertIs(omniORB.ir_idl._0_CORBA, CORBA)
+        self.assertEqual(CORBA.Repository._NP_RepositoryId, "IDL:omg.org/CORBA/Repository:1.0")
+        self.assertEqual(CORBA._tc_InterfaceDef.id(), "IDL:omg.org/CORBA/InterfaceDef:1.0")
+        self.assertEqual(int(CORBA.dk_Interface._v), 5)
+
     def test_cosnaming_stubs_up_to_date(self):
         out = tempfile.mkdtemp(prefix="rustorb-compat-cosnaming-")
         idl = os.path.join(ROOT, "tests", "mapping", "idl", "CosNaming.idl")

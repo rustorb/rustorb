@@ -261,6 +261,18 @@ rustorb-ifr [-start [PORT]] -load Foo.ifr.json [-load ...] [-load-dir DIR] [-ign
 - **クライアント**：`ObjectRef::get_interface()`・`get_interface_async()` は `Option<ObjectRef>` を返す。型付きは `rustorb_ifr::client::interface_of(&obj)`（`InterfaceDef` に呼び出しなしで絞る）
 - **`Orb::create_operation_list(&ObjectRef)`**：コアは `rustorb-ifr` の型を知らないので `OperationDef` の参照を受け取り、`_get_params` を1回呼んで `ParDescriptionSeq` を読む。返すのは `Vec<NamedValue>`（DII の `NVList`）で、名前・モード（`PARAM_IN`/`OUT`/`INOUT` → `ArgMode::In`/`Out`/`InOut`）・TypeCode を持ち、値は `Value::Void`。`in` の引数は値を入れてから `DiiRequest::arguments_mut` に渡す。型付きは `rustorb_ifr::client::create_operation_list(&orb, &op)`
 
+### 実装で決めたこと（#308）
+
+Python の設計は [python-binding.md](python-binding.md) の「Interface Repository」。要点：
+
+- IFR のスタブは `crates/rustorb-ifr/idl/InterfaceRepository.idl` を `rustorb-idl -bpython` で生成した `python/rustorb/ir_idl.py`（`python/generate-ir.sh`）。Rust のスタブ（`tools/generate-rust.sh`）と同じ IDL から作る。ComponentIR はない
+- `CORBA` モジュールに入れるが、最初に IFR の名前を使ったときに読み込む（約 20 ms かかるため）。スケルトンは `rustorb.CORBA__POA`
+- `StructMember`・`UnionMember`・`ValueMember` は手書きのクラスをやめて生成したクラスにし、`type_def` などを省ける既定値を付けた
+- `Object._get_interface()` は `_interface` を送るだけ（サーバー側はコア）。#307 の表の omniORB のクライアントのように自分の IFR に問い合わせ直すことはしない
+- `ORB.create_operation_list(oper)` は `_get_params` を1回呼んで `NVList` を作る（値は `None` の `Any`）
+- omniORBpy 互換シムの `omniORB.ir_idl` は、これを読み込むだけのモジュール
+- 相互接続（`interop/run-ifr-probe.sh`）に rustorb の Python のクライアント（`impls/rustorbpy/ifr-probe`、omniORBpy のプローブの import を替えたもの）とサーバーを加えた。Python のクライアントは `long double`・`wchar`・`wstring`・local interface も含めて全定義を読める（ほかの ORB との違いは下の表のとおり、相手側の制約）
+
 ## 相互接続で確かめたこと（#307）
 
 `interop/run-ifr-probe.sh` が確かめる（interop CI の `probes` シャード）。1つの Docker ネットワークに、`rustorb-ifr`（`crates/rustorb-ifr/tests/data` の InteropTest・ValueTest・CosNaming・IfrMapping を読む）、omniNames、ORB ごとの Echo サーバー（rustorb、omniORBpy、omniORB C++、JacORB）を、`-ORBInitRef InterfaceRepository=corbaloc::ifr:12809/InterfaceRepository` ありとなしで1つずつ立てる。

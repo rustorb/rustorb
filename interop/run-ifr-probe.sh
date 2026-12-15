@@ -7,7 +7,8 @@
 #
 # --update   rewrites the expected files with the current output
 #
-# IMPL is omniorbpy, omniorb-cpp, jacorb or rustorb (default: all). Started
+# IMPL is omniorbpy, omniorb-cpp, jacorb, rustorb or rustorbpy (default:
+# all). Started
 # on one Docker network:
 #
 #   ifr            rustorb-ifr with the data files of
@@ -15,20 +16,21 @@
 #                  CosNaming and IfrMapping, as rustorb-idl -bifr writes
 #                  them)
 #   naming         omniNames
-#   ifr-<orb>      an Echo server of each ORB (rustorb, omniorbpy,
-#                  omniorb-cpp, jacorb) with -ORBInitRef InterfaceRepository
+#   ifr-<orb>      an Echo server of each ORB (rustorb, rustorbpy,
+#                  omniorbpy, omniorb-cpp, jacorb) with -ORBInitRef InterfaceRepository
 #                  naming the ifr container, bound as ifr/<orb>
 #   noifr-<orb>    the same without an InterfaceRepository, as noifr/<orb>
 #
-# The omniorbpy, omniorb-cpp and jacorb probes (impls/*/ifr-probe) walk the
-# whole repository through their ORB's own IFR stubs, call a few Repository
+# The omniorbpy, omniorb-cpp, jacorb and rustorbpy probes
+# (impls/*/ifr-probe) walk the whole repository through their ORB's own IFR
+# stubs (rustorbpy: those of the rustorb Python package), call a few Repository
 # and InterfaceDef operations, then call _get_interface on every server; a
 # second run calls _get_interface again from a client that has no
 # InterfaceRepository of its own. The rustorb probe does the
 # _get_interface part. The expected files differ where the ORBs differ;
 # docs/interface-repository.md ("相互接続（#307）") lists the differences.
-# rustorb-ifr and the rustorb server and probe are built on the host and
-# mounted, as in run-matrix.sh.
+# rustorb-ifr, the rustorb server and probe and the rustorb Python package
+# are built on the host and mounted, as in run-matrix.sh.
 set -euo pipefail
 
 cd "$(dirname "$0")"
@@ -38,9 +40,9 @@ if [ "${1:-}" = "--update" ]; then
   shift
 fi
 impls=("$@")
-[ ${#impls[@]} -eq 0 ] && impls=(omniorbpy omniorb-cpp jacorb rustorb)
+[ ${#impls[@]} -eq 0 ] && impls=(omniorbpy omniorb-cpp jacorb rustorb rustorbpy)
 image=${IMAGE:-rustorb-interop-omniorb:latest}
-orbs=(rustorb omniorbpy omniorb-cpp jacorb)
+orbs=(rustorb rustorbpy omniorbpy omniorb-cpp jacorb)
 
 cargo build --release --locked --manifest-path ../Cargo.toml \
   -p rustorb-ifr --bin rustorb-ifr \
@@ -48,6 +50,7 @@ cargo build --release --locked --manifest-path ../Cargo.toml \
 mkdir -p impls/rustorb/bin out
 cp ../target/release/rustorb-ifr ../target/release/rustorb-interop-server \
   ../target/release/rustorb-ifr-probe impls/rustorb/bin/
+impls/rustorbpy/build.sh
 
 network="rustorb-ifr-probe-$$"
 containers=()
@@ -68,6 +71,7 @@ start() {
   docker run -d --name "$name-$$" --hostname "$name" --network "$network" \
     --network-alias "$name" \
     -v "$PWD/impls/rustorb:/opt/interop/impls/rustorb:ro" \
+    -v "$PWD/impls/rustorbpy:/opt/interop/impls/rustorbpy:ro" \
     -v "$PWD/../crates/rustorb-ifr/tests/data:/opt/interop/ifr-data:ro" \
     "$image" "$@" >/dev/null
   containers+=("$name-$$")
@@ -105,7 +109,8 @@ for orb in "${orbs[@]}"; do objects+=("noifr/$orb"); done
 
 probe() {
   docker run --rm --network "$network" \
-    -v "$PWD/impls/rustorb:/opt/interop/impls/rustorb:ro" "$image" \
+    -v "$PWD/impls/rustorb:/opt/interop/impls/rustorb:ro" \
+    -v "$PWD/impls/rustorbpy:/opt/interop/impls/rustorbpy:ro" "$image" \
     "impls/$1/ifr-probe" "${@:2}"
 }
 

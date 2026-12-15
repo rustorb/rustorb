@@ -862,20 +862,24 @@ create_struct NO_IMPLEMENT minor 0x00000000
 destroy NO_IMPLEMENT minor 0x00000000
 == get_interface
 ifr/rustorb -> IDL:rustorb.org/InteropTest/Echo:1.0
+ifr/rustorbpy -> IDL:rustorb.org/InteropTest/Echo:1.0
 ifr/omniorbpy -> IDL:rustorb.org/InteropTest/Echo:1.0
 ifr/omniorb-cpp -> IDL:rustorb.org/InteropTest/Echo:1.0
 ifr/jacorb -> IDL:rustorb.org/InteropTest/Echo:1.0
 noifr/rustorb -> IDL:rustorb.org/InteropTest/Echo:1.0
+noifr/rustorbpy -> IDL:rustorb.org/InteropTest/Echo:1.0
 noifr/omniorbpy -> IDL:rustorb.org/InteropTest/Echo:1.0
 noifr/omniorb-cpp -> IDL:rustorb.org/InteropTest/Echo:1.0
 noifr/jacorb -> IDL:rustorb.org/InteropTest/Echo:1.0
 == the client has no InterfaceRepository
 == get_interface
 ifr/rustorb -> IDL:rustorb.org/InteropTest/Echo:1.0
+ifr/rustorbpy -> IDL:rustorb.org/InteropTest/Echo:1.0
 ifr/omniorbpy -> IDL:rustorb.org/InteropTest/Echo:1.0
 ifr/omniorb-cpp -> IDL:rustorb.org/InteropTest/Echo:1.0
 ifr/jacorb -> IDL:rustorb.org/InteropTest/Echo:1.0
 noifr/rustorb NO_RESOURCES minor 0x41540033
+noifr/rustorbpy NO_RESOURCES minor 0x41540033
 noifr/omniorbpy NO_RESOURCES minor 0x41540033
 noifr/omniorb-cpp NO_RESOURCES minor 0x41540033
 noifr/jacorb NO_RESOURCES minor 0x41540033
