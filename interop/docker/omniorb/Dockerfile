@@ -136,12 +136,13 @@ COPY idl /opt/interop/idl
 COPY impls/java /src/java
 COPY impls/jacorb/idl /src/jacorb-idl/idl
 COPY impls/jacorb/pi /src/jacorb-pi
+COPY impls/jacorb/ifr /src/jacorb-ifr
 RUN java -cp '/src/jacorb-idl/*' org.jacorb.idl.parser -I/opt/interop/idl -d /src/jacorb-gen \
       /opt/interop/idl/InteropTest.idl /opt/interop/idl/ValueTest.idl \
       /opt/interop/idl/CustomTest.idl /opt/interop/idl/AbstractTest.idl \
  && java -cp '/src/jacorb-idl/*' org.jacorb.idl.parser -all -I/opt/interop/idl \
       -I/src/jacorb-idl/idl -d /src/jacorb-gen /src/jacorb-idl/idl/AnyAll.idl \
- && find /src/jacorb-gen /src/java /src/jacorb-pi -name '*.java' > /src/sources.txt \
+ && find /src/jacorb-gen /src/java /src/jacorb-pi /src/jacorb-ifr -name '*.java' > /src/sources.txt \
  && javac --release 11 -encoding UTF-8 -nowarn -cp '/opt/jacorb/lib/*' -d /opt/interop/impls/jacorb/classes \
       @/src/sources.txt
 
@@ -165,7 +166,8 @@ COPY --from=jacorb-build /opt/interop/impls/jacorb /opt/interop/impls/jacorb
 # The stubs and skeletons from JacORB's IDL compiler, which
 # impls/rustorbjava-portable/build.sh compiles against the rustorb runtime.
 COPY --from=jacorb-build /src/jacorb-gen /opt/interop/impls/jacorb/gen
-COPY impls/jacorb/client impls/jacorb/server impls/jacorb/pi-probe /opt/interop/impls/jacorb/
+COPY impls/jacorb/client impls/jacorb/server impls/jacorb/pi-probe impls/jacorb/ifr-probe \
+     /opt/interop/impls/jacorb/
 COPY scripts /opt/interop/scripts
 
 # dotnet-runtime-8.0 runs the rustorb .NET client and server

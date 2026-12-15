@@ -381,6 +381,14 @@ jobs:
         if: matrix.shard == 'probes'
         run: interop/run-pi-probe.sh
 
+      # omniORBpy, omniORB C++ and JacORB read rustorb-ifr through their own
+      # IFR stubs; _get_interface between those ORBs and rustorb, with the
+      # servers' InterfaceRepository pointing at rustorb-ifr
+      # (docs/interface-repository.md, #307).
+      - name: Read rustorb-ifr from omniORB and JacORB, _get_interface across ORBs
+        if: matrix.shard == 'probes'
+        run: interop/run-ifr-probe.sh
+
       # Callback AMI (sendc_ and AMI_EchoHandler) from the rustorb Python,
       # C++, Java, .NET and C clients to omniORB C++, omniORBpy, JacORB and rustorb.
       - name: Probe callback AMI from rustorb to omniORB and JacORB

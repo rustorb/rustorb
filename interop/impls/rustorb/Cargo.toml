@@ -43,6 +43,10 @@ path = "src/bench.rs"
 name = "rustorb-naming-check"
 path = "src/naming_check.rs"
 
+[[bin]]
+name = "rustorb-ifr-probe"
+path = "src/ifr_probe.rs"
+
 [features]
 # rustorb-bench with mimalloc as the global allocator, to measure what the
 # allocator costs (docs/omniorb-comparison.md). Off by default.
@@ -52,3 +56,4 @@ mimalloc = ["dep:mimalloc"]
 mimalloc = { version = "0.1", optional = true, default-features = false }
 rustorb-core.workspace = true
 rustorb-naming.workspace = true
+rustorb-ifr = { path = "../../../crates/rustorb-ifr" }

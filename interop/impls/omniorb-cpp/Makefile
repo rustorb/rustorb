@@ -1,6 +1,6 @@
 # Builds the omniORB C++ server and client for the interop tests, the POA
-# probe server (run-poa-probe.sh), the DynAny probe (run-dynany-probe.sh) and
-# the client of run-pi-probe.sh.
+# probe server (run-poa-probe.sh), the DynAny probe (run-dynany-probe.sh),
+# the client of run-pi-probe.sh and the IFR probe (run-ifr-probe.sh).
 #
 #   make OMNIORB=/opt/omniorb IDLDIR=../../idl OUT=/opt/interop/impls/omniorb-cpp install
 
@@ -30,7 +30,7 @@ VALUE_HDR = gen/ValueTest.hh
 ABSTRACT_SRC = gen/AbstractTestSK.cc gen/AbstractTestDynSK.cc
 ABSTRACT_HDR = gen/AbstractTest.hh
 
-all: server client poa_probe_server dynany_probe pi_probe
+all: server client poa_probe_server dynany_probe pi_probe ifr-probe
 
 $(STUB_SRC) $(STUB_HDR): $(IDLDIR)/InteropTest.idl
 	mkdir -p gen
@@ -71,11 +71,14 @@ dynany_probe: dynany_probe.cc
 pi_probe: pi_probe.cc
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -o $@ pi_probe.cc $(LDLIBS)
 
-install: server client poa_probe_server dynany_probe pi_probe
+ifr-probe: ifr_probe.cc
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -std=c++17 -o $@ ifr_probe.cc $(LDLIBS)
+
+install: server client poa_probe_server dynany_probe pi_probe ifr-probe
 	mkdir -p $(OUT)
-	cp server client poa_probe_server dynany_probe pi_probe $(OUT)/
+	cp server client poa_probe_server dynany_probe pi_probe ifr-probe $(OUT)/
 
 clean:
-	rm -rf gen server client poa_probe_server dynany_probe pi_probe
+	rm -rf gen server client poa_probe_server dynany_probe pi_probe ifr-probe
 
 .PHONY: all install clean
