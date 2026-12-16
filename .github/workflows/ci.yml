@@ -304,6 +304,9 @@ jobs:
       # rustorb-idl and idl_parser from PyPI (tools/rustorb-idl.txt), as a
       # user's install would.
       - run: examples/run-all.sh
+      # Two robots with their own Interface Repositories and a central tool
+      # (examples/ifr), with the venv run-all.sh made.
+      - run: PATH="$PWD/build/examples/venv/bin:$PATH" examples/ifr/run.sh
 
   msrv:
     runs-on: ubuntu-latest

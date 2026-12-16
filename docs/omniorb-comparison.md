@@ -130,7 +130,7 @@ omniORB はバイナリとしてだけ使った（[clean-room 方針](clean-room
 | PolicyManager・PolicyCurrent、`SyncScopePolicy` | ✅ | ❌（初期参照にない） | ❌ | |
 | ネーミング | ✅（`rustorb-names`、永続化あり） | ✅（omniNames） | ✅ | 相互に置き換えて動くことを確認済み |
 | Event / Notification | ❌ | 別のプロジェクト（omniEvents、omniNotify） | 同左 | |
-| Interface Repository | ❌ | ❌（`NO_RESOURCES`） | ❌ | |
+| Interface Repository | ✅（読み取り専用、`rustorb-ifr`。0.10.0 から） | ❌（`NO_RESOURCES`） | ❌ | omniORB のサーバー・クライアントも rustorb-ifr を使える（[interface-repository.md](interface-repository.md)） |
 | omniORBpy の API（`omniORB` パッケージ） | ✅（互換パッケージ、[omniorb-compat.md](omniorb-compat.md)） | — | ✅ | OpenRTM-aist-Python がそのまま動く |
 | ライセンス | MIT OR Apache-2.0（生成器は GPL） | LGPL（ツールは GPL） | 同左 | |
 

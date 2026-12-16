@@ -1,0 +1,42 @@
+== arm (Arm0)
+Arm0.position: DataOutPort of IDL:RTC/TimedLong:1.0
+  struct ::RTC::TimedLong {
+    ::RTC::Time tm;
+      struct ::RTC::Time {
+        unsigned long sec;
+        unsigned long nsec;
+      };
+    long data;
+  };
+Arm0.myservice: provided myservice0 of IDL:SimpleService/MyService:1.0
+  interface ::SimpleService::MyService {
+    string echo(in string msg);
+    ::SimpleService::EchoList get_echo_history();
+    void set_value(in float value);
+    float get_value();
+  };
+  DII echo -> 'hello from the tool'
+== base (Base0)
+Base0.velocity: DataInPort of IDL:RTC/TimedVelocity2D:1.0
+  struct ::RTC::TimedVelocity2D {
+    ::RTC::Time tm;
+      struct ::RTC::Time {
+        unsigned long sec;
+        unsigned long nsec;
+      };
+    ::RTC::Velocity2D data;
+      struct ::RTC::Velocity2D {
+        double vx;
+        double vy;
+        double va;
+      };
+  };
+Base0.bumper: DataOutPort of IDL:RTC/TimedLong:1.0
+  struct ::RTC::TimedLong {
+    ::RTC::Time tm;
+      struct ::RTC::Time {
+        unsigned long sec;
+        unsigned long nsec;
+      };
+    long data;
+  };

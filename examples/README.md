@@ -15,6 +15,11 @@ the server. Every server works with every client.
 | C | [c/server.c](c/server.c) | [c/client.c](c/client.c) | `rustorb-idl -bc`, `cc` with `librustorb_c` |
 | Ruby | [ruby/server.rb](ruby/server.rb) | [ruby/client.rb](ruby/client.rb) | `rustorb-idl -bruby` |
 
+[ifr/](ifr) shows the Interface Repository: two robots, each with its own
+`rustorb-ifr`, and a central tool that learns their port types through the
+repositories, calls a service port through the DII and merges their IDL
+(`examples/ifr/run.sh`).
+
 The [getting started guide](../docs/getting-started.md) explains them step by
 step. To build them all and run every server with every client against a
 fresh `rustorb-names`:
