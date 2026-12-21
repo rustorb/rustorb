@@ -16,7 +16,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
 use rustorb_giop::{
-    Body, FragmentAssembler, Message, MessageHeader, MsgType, RequestView, Version,
+    Body, FragmentAssembler, Message, MessageHeader, MsgType, ReplyView, RequestView, Version,
 };
 use tokio::sync::Notify;
 
@@ -69,11 +69,23 @@ pub(crate) enum ReadError {
 type ReadFn<'a> = dyn FnMut(&mut [MaybeUninit<u8>]) -> io::Result<usize> + 'a;
 
 /// A whole message read: a GIOP 1.2 request whose header was read in place
-/// ([`RequestView`]), or any message decoded.
+/// ([`RequestView`]), a reply ([`ReplyView`]: read in place, or made from
+/// one joined from fragments), or any other message decoded.
 #[derive(Debug)]
 pub(crate) enum Received {
     Message(Message),
     Request(Arc<RequestView>, Body),
+    Reply(ReplyView, Body),
+}
+
+impl Received {
+    /// A decoded message, its reply as a [`ReplyView`].
+    fn decoded(message: Message) -> Received {
+        match message {
+            Message::Reply { header, body } => Received::Reply(header.into(), body),
+            message => Received::Message(message),
+        }
+    }
 }
 
 /// A whole message taken from a [`MessageReader`].
@@ -331,14 +343,21 @@ impl ReadSide {
                         && !header.more_fragments
                         && !self.assembler.has_pending() =>
                 {
-                    if let Some((_, view, body)) =
+                    if header.msg_type == MsgType::Reply {
+                        if let Some((_, view, body)) =
+                            rustorb_giop::decode_reply_view(&buf, range.clone())
+                                .map_err(malformed)?
+                        {
+                            return Ok(Some((version, Received::Reply(view, body))));
+                        }
+                    } else if let Some((_, view, body)) =
                         rustorb_giop::decode_request_view(&buf, range.clone()).map_err(malformed)?
                     {
                         return Ok(Some((version, Received::Request(Arc::new(view), body))));
                     }
                     let (_, message) =
                         rustorb_giop::decode_shared(&buf, range).map_err(malformed)?;
-                    return Ok(Some((version, Received::Message(message))));
+                    return Ok(Some((version, Received::decoded(message))));
                 }
                 Taken::Shared(buf, range) => buf[range].to_vec(),
                 Taken::Own(msg) => msg,
@@ -347,7 +366,7 @@ impl ReadSide {
                 continue;
             };
             let (_, message) = whole.into_decoded().map_err(malformed)?;
-            return Ok(Some((version, Received::Message(message))));
+            return Ok(Some((version, Received::decoded(message))));
         }
     }
 }

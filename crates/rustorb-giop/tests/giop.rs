@@ -1178,3 +1178,140 @@ fn request_view_matches_decode_message() {
             .is_none()
     );
 }
+
+/// A reply read in place (any GIOP version) has the header and body that
+/// `decode_message` gives; other messages are left to `decode_shared`.
+#[test]
+fn reply_view_matches_decode_message() {
+    let other = ServiceContext {
+        context_id: 0x4F4D_0000,
+        context_data: vec![1, 2, 3],
+    };
+    for order in ORDERS {
+        for version in [Version::V1_0, Version::V1_1, Version::V1_2] {
+            for contexts in [
+                vec![],
+                vec![other.clone()],
+                vec![code_sets(order), other.clone()],
+            ] {
+                for with_body in [true, false] {
+                    let header = ReplyHeader {
+                        request_id: 91,
+                        reply_status: ReplyStatus::UserException,
+                        service_context: contexts.clone(),
+                    };
+                    let mut m = MessageEncoder::reply(version, order, &header).unwrap();
+                    if with_body {
+                        m.body().write_u32(0xDEAD_BEEF);
+                    }
+                    let msg = m.finish().unwrap();
+                    let mut buf = vec![9; 5];
+                    buf.extend_from_slice(&msg);
+                    buf.push(9);
+                    let buf = std::sync::Arc::new(buf);
+                    let (h, view, body) = rustorb_giop::decode_reply_view(&buf, 5..5 + msg.len())
+                        .unwrap()
+                        .unwrap();
+                    let (
+                        h2,
+                        Message::Reply {
+                            header: owned,
+                            body: b,
+                        },
+                    ) = decode_message(&msg).unwrap()
+                    else {
+                        panic!("not a reply");
+                    };
+                    assert_eq!(h, h2);
+                    assert_eq!(view.to_header(), owned);
+                    assert_eq!(view.request_id(), 91);
+                    assert_eq!(view.reply_status(), ReplyStatus::UserException);
+                    assert_eq!(view.has_service_contexts(), !contexts.is_empty());
+                    assert_eq!(view.service_contexts(), contexts);
+                    assert_eq!(body, b);
+                    if with_body {
+                        assert_eq!(body.decoder().read_u32().unwrap(), 0xDEAD_BEEF);
+                    }
+                    let from_owned = rustorb_giop::ReplyView::from(owned.clone());
+                    assert_eq!(from_owned.to_header(), owned);
+                    assert_eq!(view.into_service_contexts(), contexts);
+                }
+            }
+        }
+    }
+    // Not a reply.
+    let buf = std::sync::Arc::new(REQUEST_1_0_BE.to_vec());
+    assert!(
+        rustorb_giop::decode_reply_view(&buf, 0..buf.len())
+            .unwrap()
+            .is_none()
+    );
+    // A truncated reply and a first fragment are errors.
+    let header = ReplyHeader {
+        request_id: 1,
+        reply_status: ReplyStatus::NoException,
+        service_context: vec![other],
+    };
+    let msg = MessageEncoder::reply(Version::V1_2, ByteOrder::Little, &header)
+        .unwrap()
+        .finish()
+        .unwrap();
+    let buf = std::sync::Arc::new(msg[..msg.len() - 1].to_vec());
+    assert!(rustorb_giop::decode_reply_view(&buf, 0..buf.len()).is_err());
+    let mut first = msg.to_vec();
+    first[6] |= 0x02;
+    let buf = std::sync::Arc::new(first);
+    assert_eq!(
+        rustorb_giop::decode_reply_view(&buf, 0..buf.len()).unwrap_err(),
+        Error::NotWhole
+    );
+}
+
+/// Replies with one byte changed: where `decode_message` reads a reply,
+/// reading it in place gives the same header and body.
+#[test]
+fn reply_view_agrees_with_decode_message_on_changed_bytes() {
+    let other = ServiceContext {
+        context_id: 0x4F4D_0000,
+        context_data: vec![1, 2, 3],
+    };
+    for order in ORDERS {
+        for version in [Version::V1_0, Version::V1_1, Version::V1_2] {
+            for contexts in [vec![], vec![other.clone()]] {
+                let header = ReplyHeader {
+                    request_id: 7,
+                    reply_status: ReplyStatus::NoException,
+                    service_context: contexts,
+                };
+                let mut m = MessageEncoder::reply(version, order, &header).unwrap();
+                m.body().write_u32(5);
+                let msg = m.finish().unwrap().to_vec();
+                for at in 0..msg.len() {
+                    for value in [0u8, 1, 2, 3, 6, 0x80, 0xFF] {
+                        let mut changed = msg.clone();
+                        changed[at] = value;
+                        let Ok((mh, Message::Reply { header: h, body: b })) =
+                            decode_message(&changed)
+                        else {
+                            continue;
+                        };
+                        let buf = std::sync::Arc::new(changed);
+                        if mh.more_fragments {
+                            // Not a whole reply: read only once joined.
+                            assert_eq!(
+                                rustorb_giop::decode_reply_view(&buf, 0..buf.len()).unwrap_err(),
+                                Error::NotWhole
+                            );
+                            continue;
+                        }
+                        let (_, view, body) = rustorb_giop::decode_reply_view(&buf, 0..buf.len())
+                            .unwrap()
+                            .unwrap();
+                        assert_eq!(view.to_header(), h, "byte {at} = {value}");
+                        assert_eq!(body, b, "byte {at} = {value}");
+                    }
+                }
+            }
+        }
+    }
+}

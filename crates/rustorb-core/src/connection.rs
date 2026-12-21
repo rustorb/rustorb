@@ -22,7 +22,10 @@ use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
 use rustorb_cdr::ByteOrder;
-use rustorb_giop::{Message, MessageEncoder, OutMessage, ServiceContext, Version};
+use rustorb_giop::{
+    Body, LocateReplyHeader, Message, MessageEncoder, OutMessage, ReplyView, ServiceContext,
+    Version,
+};
 use tokio::io::AsyncWriteExt;
 use tokio::net::{TcpSocket, TcpStream};
 use tokio::sync::oneshot;
@@ -250,8 +253,38 @@ fn thread_tag() -> u64 {
     TAG.with(|t| *t)
 }
 
+/// The answer to a request or a locate request.
+#[derive(Debug)]
+pub(crate) enum Answer {
+    /// A `Reply`, its header read in place.
+    Reply(ReplyView, Body),
+    LocateReply(LocateReplyHeader, Body),
+}
+
+impl Answer {
+    /// Id of the request this answers.
+    pub(crate) fn request_id(&self) -> u32 {
+        match self {
+            Answer::Reply(view, _) => view.request_id(),
+            Answer::LocateReply(header, _) => header.request_id,
+        }
+    }
+
+    /// `received` if it is an answer, else `received` back.
+    #[allow(clippy::result_large_err)]
+    pub(crate) fn from_received(received: Received) -> Result<Answer, Received> {
+        match received {
+            Received::Reply(view, body) => Ok(Answer::Reply(view, body)),
+            Received::Message(Message::LocateReply { header, body }) => {
+                Ok(Answer::LocateReply(header, body))
+            }
+            other => Err(other),
+        }
+    }
+}
+
 /// What a waiting caller receives.
-pub(crate) type Delivery = Result<Message, Closed>;
+pub(crate) type Delivery = Result<Answer, Closed>;
 
 #[derive(Debug)]
 struct Pending {
@@ -560,7 +593,7 @@ impl Connection {
         request_id: u32,
         deadline: Option<Instant>,
         keep: Option<&Lag>,
-    ) -> Option<Option<Message>> {
+    ) -> Option<Option<Answer>> {
         if self.is_accepted() {
             // The server connection's reader reads.
             return None;
@@ -595,21 +628,14 @@ impl Connection {
                 Here::TimedOut => return Some(None),
                 Here::HandedBack => return None,
             };
-            let message = match message {
-                Received::Message(message) => message,
-                request => {
-                    self.inbound.give_back(version, request);
+            let answer = match Answer::from_received(message) {
+                Ok(answer) => answer,
+                Err(other) => {
+                    self.inbound.give_back(version, other);
                     return None;
                 }
             };
-            let id = match &message {
-                Message::Reply { header, .. } => header.request_id,
-                Message::LocateReply { header, .. } => header.request_id,
-                _ => {
-                    self.inbound.give_back(version, Received::Message(message));
-                    return None;
-                }
-            };
+            let id = answer.request_id();
             if id == request_id {
                 self.forget(request_id);
                 match keep {
@@ -618,9 +644,9 @@ impl Connection {
                     Some(lag) if self.serving.get().is_none() => self.keep_reading(lag),
                     _ => self.inbound.release(),
                 }
-                return Some(Some(message));
+                return Some(Some(answer));
             }
-            self.deliver(id, message);
+            self.deliver(answer);
         }
     }
 
@@ -937,11 +963,16 @@ impl Connection {
         Peer(&self.endpoint)
     }
 
-    pub(crate) fn deliver(&self, request_id: u32, msg: Message) {
+    pub(crate) fn deliver(&self, answer: Answer) {
         self.last_used.touch();
-        let tx = self.pending.lock().unwrap().waiters.remove(&request_id);
+        let tx = self
+            .pending
+            .lock()
+            .unwrap()
+            .waiters
+            .remove(&answer.request_id());
         if let Some(tx) = tx {
-            let _ = tx.send(Ok(msg));
+            let _ = tx.send(Ok(answer));
         }
     }
 }
@@ -1062,7 +1093,15 @@ async fn read_messages(conn: &Connection) -> Result<Closed, String> {
             }
         };
         let message = match message {
+            Received::Message(Message::LocateReply { header, body }) => {
+                conn.deliver(Answer::LocateReply(header, body));
+                continue;
+            }
             Received::Message(message) => message,
+            Received::Reply(view, body) => {
+                conn.deliver(Answer::Reply(view, body));
+                continue;
+            }
             Received::Request(view, body) => {
                 // As `Message::Request` below.
                 if let Some(serving) = conn.serving.get() {
@@ -1075,8 +1114,11 @@ async fn read_messages(conn: &Connection) -> Result<Closed, String> {
             }
         };
         match message {
-            Message::Reply { ref header, .. } => conn.deliver(header.request_id, message),
-            Message::LocateReply { ref header, .. } => conn.deliver(header.request_id, message),
+            // Made into `Received::Reply` and delivered above.
+            Message::Reply { header, body } => conn.deliver(Answer::Reply(header.into(), body)),
+            Message::LocateReply { header, body } => {
+                conn.deliver(Answer::LocateReply(header, body))
+            }
             Message::CloseConnection => return Ok(Closed::Orderly),
             Message::MessageError => return Err("the server sent MessageError".into()),
             Message::Request { header, body } => {

@@ -13,7 +13,7 @@ use rustorb_giop::{
     component_tag, decode_message, response_flags,
 };
 
-use crate::connection::{Closed, Connection, EndpointKey, SendError, Transport};
+use crate::connection::{Answer, Closed, Connection, EndpointKey, SendError, Transport};
 use crate::pi::{
     self, ClientEnding, ClientRequest, ClientRequestInfo, DiiParams, Interceptors, sync_scope,
 };
@@ -1292,6 +1292,7 @@ fn invoke<A: WriteArgs + ?Sized>(
                         resend: info.is_none(),
                         contexts: &contexts,
                         reply_contexts: &mut reply_contexts,
+                        want_reply_contexts: info.is_some(),
                     },
                 ));
                 orb.block_on(fut)?
@@ -1329,6 +1330,8 @@ struct Exchange<'x> {
     contexts: &'x [ServiceContext],
     /// The service contexts of the reply.
     reply_contexts: &'x mut Vec<ServiceContext>,
+    /// Whether anything reads `reply_contexts` (client interceptors).
+    want_reply_contexts: bool,
 }
 
 /// [`invoke`] as a future, run inside the ORB's runtime
@@ -1416,6 +1419,7 @@ async fn invoke_async<A: WriteArgs + ?Sized>(
                         resend: info.is_none(),
                         contexts: &contexts,
                         reply_contexts: &mut reply_contexts,
+                        want_reply_contexts: info.is_some(),
                     },
                 )
                 .await
@@ -1774,26 +1778,25 @@ async fn attempt_on<A: WriteArgs + ?Sized>(
         Err(_) => return Err(Closed::Failed("reply channel dropped".into())),
     };
     Ok(match message {
-        Message::Reply { header, body } => {
+        Answer::Reply(view, body) => {
             if !matches!(kind, Kind::Request { .. }) {
                 return Err(Closed::Failed("Reply to a LocateRequest".into()));
             }
-            *x.reply_contexts = header.service_context;
-            trace::debug!(
-                "reply to {} (id {request_id}): {:?}",
-                KindName(kind),
-                header.reply_status
-            );
-            reply_outcome(orb, header.reply_status, body, code_sets)
+            let status = view.reply_status();
+            // Decoded only for the client interceptors, the one reader.
+            if x.want_reply_contexts && view.has_service_contexts() {
+                *x.reply_contexts = view.into_service_contexts();
+            }
+            trace::debug!("reply to {} (id {request_id}): {status:?}", KindName(kind));
+            reply_outcome(orb, status, body, code_sets)
         }
-        Message::LocateReply { header, body } => {
+        Answer::LocateReply(header, body) => {
             if !matches!(kind, Kind::Locate) {
                 return Err(Closed::Failed("LocateReply to a Request".into()));
             }
             trace::debug!("LocateReply (id {request_id}): {:?}", header.locate_status);
             locate_outcome(header.locate_status, &body)
         }
-        _ => return Err(Closed::Failed("unexpected message".into())),
     })
 }
 
