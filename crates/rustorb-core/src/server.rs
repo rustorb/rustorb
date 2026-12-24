@@ -45,7 +45,7 @@ use tokio::task::JoinHandle;
 
 use crate::ObjectRef;
 use crate::codeset::{CONVERSION_CHAR, NATIVE_CHAR, NATIVE_WCHAR};
-use crate::connection::{Closed, Connection, Slot, Transport, summary};
+use crate::connection::{Answer, Closed, Connection, Slot, Transport, summary};
 use crate::fasthash::{FastMap, FastSet};
 use crate::idle::{self, Stamp};
 use crate::orb::OrbInner;
@@ -3235,6 +3235,14 @@ async fn read_loop(server: &Arc<Server>, conn: &Arc<ServerConn>) -> Result<Ended
                     .await;
                 continue;
             }
+            // Replies to calls over a connection the client offered for
+            // bidirectional GIOP.
+            Received::Reply(view, body) if conn.bidir.get().is_some() => {
+                conn.bidir.get().unwrap().deliver(Answer::Reply(view, body));
+                continue;
+            }
+            // Not bidirectional: replies have no request to answer.
+            Received::Reply(..) => return Err(version),
             Received::Message(message) => message,
         };
         match message {
@@ -3253,13 +3261,13 @@ async fn read_loop(server: &Arc<Server>, conn: &Arc<ServerConn>) -> Result<Ended
             }
             // Replies to calls over a connection the client offered for
             // bidirectional GIOP.
-            Message::Reply { ref header, .. } if conn.bidir.get().is_some() => {
-                let id = header.request_id;
-                conn.bidir.get().unwrap().deliver(id, message);
+            Message::Reply { header, body } if conn.bidir.get().is_some() => {
+                let answer = Answer::Reply(header.into(), body);
+                conn.bidir.get().unwrap().deliver(answer);
             }
-            Message::LocateReply { ref header, .. } if conn.bidir.get().is_some() => {
-                let id = header.request_id;
-                conn.bidir.get().unwrap().deliver(id, message);
+            Message::LocateReply { header, body } if conn.bidir.get().is_some() => {
+                let answer = Answer::LocateReply(header, body);
+                conn.bidir.get().unwrap().deliver(answer);
             }
             // Not bidirectional: replies have no request to answer.
             Message::Reply { .. } | Message::LocateReply { .. } | Message::Fragment { .. } => {

@@ -938,3 +938,211 @@ pub fn decode_request_view(
     };
     Ok(Some((header, view, body)))
 }
+
+/// The header of a whole `Reply` read in place: its service contexts stay
+/// in the buffer the message was read into, and are decoded only when
+/// asked for ([`service_contexts`](Self::service_contexts)). Made by
+/// [`decode_reply_view`], or from an owned [`ReplyHeader`] (a reply joined
+/// from fragments, say); [`to_header`](Self::to_header) gives the owned
+/// header.
+#[derive(Debug, Clone)]
+pub struct ReplyView {
+    request_id: u32,
+    reply_status: ReplyStatus,
+    contexts: ReplyContexts,
+}
+
+#[derive(Debug, Clone)]
+enum ReplyContexts {
+    /// No service context came (the usual reply): nothing is kept.
+    None,
+    /// The service context sequence in `buf`, length included, and its
+    /// stream offset in the message.
+    InBuf {
+        buf: Arc<Vec<u8>>,
+        range: std::ops::Range<usize>,
+        offset: usize,
+        order: ByteOrder,
+        encoding: Encoding,
+    },
+    /// Decoded already.
+    Owned(Vec<ServiceContext>),
+}
+
+impl ReplyView {
+    /// Id of the request this answers.
+    pub fn request_id(&self) -> u32 {
+        self.request_id
+    }
+
+    /// Outcome of the request.
+    pub fn reply_status(&self) -> ReplyStatus {
+        self.reply_status
+    }
+
+    /// Whether any service context came, without decoding them.
+    pub fn has_service_contexts(&self) -> bool {
+        match &self.contexts {
+            ReplyContexts::None => false,
+            ReplyContexts::InBuf { .. } => true,
+            ReplyContexts::Owned(contexts) => !contexts.is_empty(),
+        }
+    }
+
+    /// The service contexts, decoded.
+    pub fn service_contexts(&self) -> Vec<ServiceContext> {
+        match &self.contexts {
+            ReplyContexts::None => Vec::new(),
+            ReplyContexts::InBuf {
+                buf,
+                range,
+                offset,
+                order,
+                encoding,
+            } => {
+                let mut dec = Decoder::with_offset(&buf[range.clone()], *order, *encoding, *offset);
+                // Checked when the view was made.
+                Vec::<ServiceContext>::decode(&mut dec).unwrap_or_default()
+            }
+            ReplyContexts::Owned(contexts) => contexts.clone(),
+        }
+    }
+
+    /// The service contexts, decoded, taking them if they were already.
+    pub fn into_service_contexts(self) -> Vec<ServiceContext> {
+        match self.contexts {
+            ReplyContexts::Owned(contexts) => contexts,
+            _ => self.service_contexts(),
+        }
+    }
+
+    /// The owned header: the same as [`decode_message`] gives.
+    pub fn to_header(&self) -> ReplyHeader {
+        ReplyHeader {
+            request_id: self.request_id,
+            reply_status: self.reply_status,
+            service_context: self.service_contexts(),
+        }
+    }
+}
+
+impl From<ReplyHeader> for ReplyView {
+    fn from(header: ReplyHeader) -> ReplyView {
+        ReplyView {
+            request_id: header.request_id,
+            reply_status: header.reply_status,
+            contexts: if header.service_context.is_empty() {
+                ReplyContexts::None
+            } else {
+                ReplyContexts::Owned(header.service_context)
+            },
+        }
+    }
+}
+
+/// [`decode_shared`] for a `Reply` (any GIOP version), its header read in
+/// place ([`ReplyView`]). `Ok(None)` for any other message: decode it with
+/// [`decode_shared`].
+pub fn decode_reply_view(
+    buf: &Arc<Vec<u8>>,
+    range: std::ops::Range<usize>,
+) -> Result<Option<(MessageHeader, ReplyView, Body)>> {
+    let msg = &buf[range.clone()];
+    let header = MessageHeader::parse(msg)?;
+    if header.msg_type != MsgType::Reply {
+        return Ok(None);
+    }
+    if header.more_fragments {
+        return Err(Error::NotWhole);
+    }
+    let expected = header.total_len();
+    if msg.len() < expected {
+        return Err(Error::Truncated {
+            expected,
+            actual: msg.len(),
+        });
+    }
+    if msg.len() > expected {
+        return Err(Error::TrailingBytes(msg.len() - expected));
+    }
+    let base = range.start;
+    let encoding = header.version.cdr_version();
+    let v12 = header.version >= Version::V1_2;
+    // The usual reply has no service context: its header is then three
+    // longs at fixed places, and the body starts at 24 (on an 8-byte
+    // boundary for GIOP 1.2). Read without a `Decoder`.
+    let word = |at: usize| {
+        let b: [u8; 4] = msg.get(at..at + 4)?.try_into().ok()?;
+        Some(match header.byte_order {
+            ByteOrder::Big => u32::from_be_bytes(b),
+            ByteOrder::Little => u32::from_le_bytes(b),
+        })
+    };
+    let (id_at, status_at, count_at) = if v12 { (12, 16, 20) } else { (16, 20, 12) };
+    if let (Some(0), Some(request_id), Some(status)) =
+        (word(count_at), word(id_at), word(status_at))
+    {
+        let view = ReplyView {
+            request_id,
+            reply_status: ReplyStatus::from_u32(status)?,
+            contexts: ReplyContexts::None,
+        };
+        let body = Body {
+            buf: Arc::clone(buf),
+            start: base + 24,
+            end: range.end,
+            offset: 24,
+            segments: Vec::new(),
+            byte_order: header.byte_order,
+            version: encoding,
+        };
+        return Ok(Some((header, view, body)));
+    }
+    let mut dec = Decoder::new(msg, header.byte_order, encoding);
+    dec.skip(MessageHeader::SIZE)?;
+    // Checks the contexts, which are decoded only when asked for: as
+    // `Vec::<ServiceContext>::decode` does, without making them.
+    let contexts = |dec: &mut Decoder<'_>| -> Result<ReplyContexts> {
+        dec.align(4)?;
+        let offset = dec.position();
+        let start = base + offset;
+        let n = dec.read_len(8)?;
+        for _ in 0..n {
+            dec.read_u32()?;
+            dec.read_octet_seq()?;
+        }
+        Ok(if n == 0 {
+            ReplyContexts::None
+        } else {
+            ReplyContexts::InBuf {
+                buf: Arc::clone(buf),
+                range: start..base + dec.position(),
+                offset,
+                order: header.byte_order,
+                encoding,
+            }
+        })
+    };
+    let (request_id, reply_status, contexts) = if v12 {
+        let request_id = dec.read_u32()?;
+        let reply_status = ReplyStatus::from_u32(dec.read_u32()?)?;
+        (request_id, reply_status, contexts(&mut dec)?)
+    } else {
+        let contexts = contexts(&mut dec)?;
+        let request_id = dec.read_u32()?;
+        let reply_status = ReplyStatus::from_u32(dec.read_u32()?)?;
+        (request_id, reply_status, contexts)
+    };
+    let src = Source {
+        buf,
+        end: range.end,
+        segments: &[],
+    };
+    let body = body_after_header(&mut dec, &src, v12);
+    let view = ReplyView {
+        request_id,
+        reply_status,
+        contexts,
+    };
+    Ok(Some((header, view, body)))
+}

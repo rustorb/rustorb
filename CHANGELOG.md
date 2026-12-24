@@ -7,6 +7,18 @@ break the API).
 
 ## [Unreleased]
 
+### Added
+
+- `rustorb_giop`: `ReplyView` and `decode_reply_view`, to read reply
+  headers (any GIOP version) in place (#245).
+
+### Changed
+
+- The client reads the reply header in place: no `Vec` of service
+  contexts, decoded only for client interceptors, and a smaller value
+  handed to the waiting caller. A ping costs the client about 13% fewer
+  user-space instructions (#245, step 4).
+
 ## [0.10.0] - 2026-12-15
 
 ### Added

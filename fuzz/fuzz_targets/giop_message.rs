@@ -5,12 +5,22 @@ use libfuzzer_sys::fuzz_target;
 use rustorb_cdr::CdrDecode;
 use rustorb_giop::{
     CodeSetContext, Ior, Message, MessageEncoder, ReplyStatus, SystemExceptionBody, decode_message,
+    decode_reply_view,
 };
 
 fuzz_target!(|data: &[u8]| {
     let Ok((header, message)) = decode_message(data) else {
         return;
     };
+    // A reply read in place is the reply decoded.
+    if let (false, Message::Reply { header: rep, body }) = (header.more_fragments, &message) {
+        let buf = std::sync::Arc::new(data.to_vec());
+        let (_, view, view_body) = decode_reply_view(&buf, 0..buf.len())
+            .expect("a reply that decodes reads in place")
+            .expect("a reply");
+        assert_eq!(&view.to_header(), rep);
+        assert_eq!(&view_body, body);
+    }
     match &message {
         Message::Request { header: req, body } => {
             let _ = CodeSetContext::find(&req.service_context);
