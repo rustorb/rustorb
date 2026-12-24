@@ -352,6 +352,41 @@ fn calls_from_many_threads_while_a_caller_keeps_reading() {
     }
 }
 
+/// Callers sharing one connection: a caller that reads here hands the
+/// others their replies, also the reply of one that has just stopped
+/// reading here and is about to wait for the I/O task, which has no
+/// channel until then (#337). Every caller gets its own reply.
+#[test]
+fn callers_on_one_connection_get_their_own_replies() {
+    for linger in [Duration::ZERO, Duration::from_secs(30)] {
+        let client = OrbOptions {
+            max_connections_per_server: 1,
+            follow_linger: linger,
+            ..options(None, None)
+        };
+        let s = setup(options(None, None), client);
+        let threads = 6;
+        let rounds = 300;
+        let start = Arc::new(Barrier::new(threads));
+        let workers: Vec<_> = (0..threads)
+            .map(|t| {
+                let (obj, start) = (s.obj.clone(), Arc::clone(&start));
+                thread::spawn(move || {
+                    start.wait();
+                    for i in 0..rounds {
+                        let v = i32::try_from(t * 10_000 + i).unwrap();
+                        assert_eq!(echo(&obj, v).unwrap(), v);
+                    }
+                })
+            })
+            .collect();
+        for w in workers {
+            w.join().unwrap();
+        }
+        assert_eq!(s.proxy.accepted(), 1, "linger {linger:?}");
+    }
+}
+
 /// The server sends `CloseConnection` on a connection that sent nothing.
 #[test]
 fn server_sends_close_connection() {
