@@ -13,7 +13,9 @@ use rustorb_giop::{
     component_tag, decode_message, response_flags,
 };
 
-use crate::connection::{Answer, Closed, Connection, EndpointKey, SendError, Transport};
+use crate::connection::{
+    Answer, Closed, Connection, EndpointKey, ReplyWait, SendError, Transport, Waiting,
+};
 use crate::pi::{
     self, ClientEnding, ClientRequest, ClientRequestInfo, DiiParams, Interceptors, sync_scope,
 };
@@ -1654,9 +1656,11 @@ async fn attempt_on<A: WriteArgs + ?Sized>(
         version.major,
         version.minor
     );
-    let rx = if response {
-        match conn.expect_reply(request_id) {
-            Ok(rx) => Some(rx),
+    let waiting = if response {
+        // A blocking call reads its reply on its own thread, mostly, and
+        // needs no channel for it.
+        match conn.expect_reply(request_id, own_thread) {
+            Ok(waiting) => Some(waiting),
             Err(Closed::Orderly) => return Err(Closed::Orderly),
             // The connection broke before anything was sent: not processed.
             Err(Closed::Failed(_)) => {
@@ -1723,13 +1727,13 @@ async fn attempt_on<A: WriteArgs + ?Sized>(
     }
     // Written: its buffer goes to the next message on this thread.
     msg.recycle();
-    let Some(rx) = rx else {
+    let Some(waiting) = waiting else {
         return Ok(Attempt::Done(Ok(Outcome::Reply(None))));
     };
 
     // A blocking call runs on the caller's own thread (`Orb::block_on`),
     // which may block reading the reply.
-    let here = if own_thread {
+    let here = if matches!(waiting, Waiting::Here) {
         let keep = (!options.follow_linger.is_zero()).then_some(&orb.inner.lag);
         conn.read_reply_here(request_id, deadline, keep)
     } else {
@@ -1745,9 +1749,20 @@ async fn attempt_on<A: WriteArgs + ?Sized>(
             stats::count(Counter::replies_from_task);
             // Another caller may keep the reading after its reply.
             conn.resume();
-            match deadline {
-                Some(at) => tokio::time::timeout_at(at.into(), rx).await.ok(),
-                None => Some(rx.await),
+            // The reply, if it came already, or the channel to wait on.
+            let rx = match waiting {
+                Waiting::Channel(rx) => Ok(rx),
+                Waiting::Here => match conn.wait_reply(request_id) {
+                    ReplyWait::Ready(delivery) => Err(delivery),
+                    ReplyWait::Channel(rx) => Ok(rx),
+                },
+            };
+            match rx {
+                Err(delivery) => Some(Ok(delivery)),
+                Ok(rx) => match deadline {
+                    Some(at) => tokio::time::timeout_at(at.into(), rx).await.ok(),
+                    None => Some(rx.await),
+                },
             }
         }
     };

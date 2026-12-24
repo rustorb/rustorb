@@ -289,8 +289,47 @@ pub(crate) type Delivery = Result<Answer, Closed>;
 #[derive(Debug)]
 struct Pending {
     /// Request ids this ORB chose: hashed cheaply ([`FastMap`]).
-    waiters: FastMap<u32, oneshot::Sender<Delivery>>,
+    waiters: FastMap<u32, Waiter>,
     closed: Option<Closed>,
+}
+
+/// How a caller waits for its reply.
+#[derive(Debug)]
+enum Waiter {
+    /// The caller means to read the reply on its own thread
+    /// ([`Connection::read_reply_here`]) and has no channel: most calls
+    /// read their reply themselves, and a channel per call would be an
+    /// allocation for nothing. A reply someone else reads meanwhile is
+    /// kept here; the caller takes it, or swaps in a channel to wait for
+    /// the reader task ([`Connection::wait_reply`]).
+    Here(Option<Answer>),
+    /// The caller waits for the reader task to hand it the reply.
+    Channel(oneshot::Sender<Delivery>),
+}
+
+impl Waiter {
+    /// Whether the reply has not come yet.
+    fn waits(&self) -> bool {
+        !matches!(self, Waiter::Here(Some(_)))
+    }
+}
+
+/// What [`Connection::expect_reply`] registered.
+#[derive(Debug)]
+pub(crate) enum Waiting {
+    /// No channel: read the reply here, or ask
+    /// [`Connection::wait_reply`] for it.
+    Here,
+    /// The reader task hands the reply to this channel.
+    Channel(oneshot::Receiver<Delivery>),
+}
+
+/// What [`Connection::wait_reply`] found.
+pub(crate) enum ReplyWait {
+    /// The reply, or why it will not come.
+    Ready(Delivery),
+    /// Wait for the reader task on this channel.
+    Channel(oneshot::Receiver<Delivery>),
 }
 
 /// Where a connection writes its requests.
@@ -552,11 +591,12 @@ impl Connection {
         }
     }
 
-    /// Registers a caller waiting for the reply to `request_id`.
-    pub(crate) fn expect_reply(
-        &self,
-        request_id: u32,
-    ) -> Result<oneshot::Receiver<Delivery>, Closed> {
+    /// Registers a caller waiting for the reply to `request_id`. With
+    /// `here`, the caller means to read the reply on its own thread and
+    /// gets no channel ([`Waiting::Here`]); it asks for one with
+    /// [`wait_reply`](Self::wait_reply) if it has to wait for the reader
+    /// task after all.
+    pub(crate) fn expect_reply(&self, request_id: u32, here: bool) -> Result<Waiting, Closed> {
         let mut pending = self.pending.lock().unwrap();
         if let Some(closed) = &pending.closed {
             return Err(closed.clone());
@@ -567,9 +607,56 @@ impl Connection {
             return Err(Closed::Orderly);
         }
         self.last_used.touch();
+        if here && !self.is_accepted() {
+            pending.waiters.insert(request_id, Waiter::Here(None));
+            return Ok(Waiting::Here);
+        }
         let (tx, rx) = oneshot::channel();
-        pending.waiters.insert(request_id, tx);
-        Ok(rx)
+        pending.waiters.insert(request_id, Waiter::Channel(tx));
+        Ok(Waiting::Channel(rx))
+    }
+
+    /// For a caller registered with [`Waiting::Here`] that did not read
+    /// its reply itself: the reply if the reader task (or another caller
+    /// reading here) took it meanwhile, why it will not come if the
+    /// connection ended, or else a channel the reader task hands it to.
+    /// Checked and swapped under the lock [`deliver`](Self::deliver) and
+    /// [`fail`](Self::fail) take, so no reply falls between the two.
+    pub(crate) fn wait_reply(&self, request_id: u32) -> ReplyWait {
+        let mut pending = self.pending.lock().unwrap();
+        let Some(waiter) = pending.waiters.get_mut(&request_id) else {
+            // Taken by `fail` (`forget` is the caller's own).
+            let closed = pending
+                .closed
+                .clone()
+                .unwrap_or_else(|| Closed::Failed("reply waiter gone".into()));
+            return ReplyWait::Ready(Err(closed));
+        };
+        match waiter {
+            Waiter::Here(answer @ Some(_)) => {
+                let answer = answer.take().unwrap();
+                pending.waiters.remove(&request_id);
+                ReplyWait::Ready(Ok(answer))
+            }
+            Waiter::Here(None) => {
+                let (tx, rx) = oneshot::channel();
+                *waiter = Waiter::Channel(tx);
+                ReplyWait::Channel(rx)
+            }
+            // Registered with a channel, which the caller holds already:
+            // not expected; the channel it awaits gets the reply.
+            Waiter::Channel(_) => {
+                ReplyWait::Ready(Err(Closed::Failed("reply waiter has a channel".into())))
+            }
+        }
+    }
+
+    /// Whether `request_id` is the only reply waited for, and has not come.
+    fn waits_alone(&self, request_id: u32) -> bool {
+        let pending = self.pending.lock().unwrap();
+        pending.closed.is_none()
+            && pending.waiters.len() == 1
+            && pending.waiters.get(&request_id).is_some_and(Waiter::waits)
     }
 
     /// Reads the reply to `request_id` on the calling thread, if it is the
@@ -598,14 +685,8 @@ impl Connection {
             // The server connection's reader reads.
             return None;
         }
-        {
-            let pending = self.pending.lock().unwrap();
-            if pending.closed.is_some()
-                || pending.waiters.len() != 1
-                || !pending.waiters.contains_key(&request_id)
-            {
-                return None;
-            }
+        if !self.waits_alone(request_id) {
+            return None;
         }
         if !self.inbound.claim() {
             return None;
@@ -617,7 +698,8 @@ impl Connection {
             .lock()
             .unwrap()
             .waiters
-            .contains_key(&request_id)
+            .get(&request_id)
+            .is_some_and(Waiter::waits)
         {
             self.inbound.release();
             return None;
@@ -953,8 +1035,11 @@ impl Connection {
         if !self.is_accepted() {
             self.inbound.shutdown();
         }
-        for (_, tx) in waiters {
-            let _ = tx.send(Err(why.clone()));
+        for (_, waiter) in waiters {
+            // A caller without a channel finds `closed` in `wait_reply`.
+            if let Waiter::Channel(tx) = waiter {
+                let _ = tx.send(Err(why.clone()));
+            }
         }
     }
 
@@ -965,14 +1050,21 @@ impl Connection {
 
     pub(crate) fn deliver(&self, answer: Answer) {
         self.last_used.touch();
-        let tx = self
-            .pending
-            .lock()
-            .unwrap()
-            .waiters
-            .remove(&answer.request_id());
-        if let Some(tx) = tx {
-            let _ = tx.send(Ok(answer));
+        let id = answer.request_id();
+        let mut pending = self.pending.lock().unwrap();
+        match pending.waiters.get_mut(&id) {
+            // Kept for the caller, which reads no more here: it takes it
+            // in `wait_reply`.
+            Some(Waiter::Here(slot @ None)) => *slot = Some(answer),
+            Some(Waiter::Channel(_)) => {
+                let Some(Waiter::Channel(tx)) = pending.waiters.remove(&id) else {
+                    unreachable!()
+                };
+                drop(pending);
+                let _ = tx.send(Ok(answer));
+            }
+            // A second reply to one request, or none awaited: dropped.
+            Some(Waiter::Here(Some(_))) | None => {}
         }
     }
 }
