@@ -44,20 +44,16 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with:
-          repository: sugarsweetrobotics/idl_parser
-          ref: 5eef768bb61e0ee7c5cd08c42c45789a45585f60
-          path: idl_parser
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
+      # rustorb-idl and idl_parser, pinned (as in ci.yml and interop.yml).
+      - run: pip install -r tools/rustorb-idl.txt
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: python/build-native.sh --release
       - run: python -m unittest discover -s python/tests -p test_leak.py -v
         env:
-          PYTHONPATH: ${{ github.workspace }}/idl_parser
           RUSTORB_REQUIRE_NATIVE: "1"
 
   cpp:
@@ -66,19 +62,15 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with:
-          repository: sugarsweetrobotics/idl_parser
-          ref: 5eef768bb61e0ee7c5cd08c42c45789a45585f60
-          path: idl_parser
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      # rustorb-idl and idl_parser, pinned (as in ci.yml and interop.yml).
+      - run: pip install -r tools/rustorb-idl.txt
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: >
           cmake -S cpp -B build/cpp -DCMAKE_CXX_COMPILER=g++ -DRUSTORB_SANITIZE=address
-          -DIDL_PARSER_DIR=${{ github.workspace }}/idl_parser
       - run: cmake --build build/cpp --target test_leak
       - run: ctest --test-dir build/cpp -R leak --output-on-failure
 
@@ -88,23 +80,18 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with:
-          repository: sugarsweetrobotics/idl_parser
-          ref: 5eef768bb61e0ee7c5cd08c42c45789a45585f60
-          path: idl_parser
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: "25"
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: pip install -r tools/rustorb-idl.txt
       - run: >
-          mvn -B -f java/pom.xml -Dpython=python "-Didl.parser.dir=${{ github.workspace }}/idl_parser"
+          mvn -B -f java/pom.xml -Dpython=python
           -Dtest=LeakTest -Dsurefire.failIfNoSpecifiedTests=false verify
 
   local:
@@ -121,23 +108,20 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with:
-          repository: sugarsweetrobotics/idl_parser
-          ref: 5eef768bb61e0ee7c5cd08c42c45789a45585f60
-          path: idl_parser
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      # rustorb-idl and idl_parser, pinned (as in ci.yml and interop.yml).
+      - run: pip install -r tools/rustorb-idl.txt
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: "25"
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: >
           python interop/run-load-local.py --tests load,stress,soak --seconds 5
-          --soak-secs 300 --idl-parser idl_parser --out interop/out/load-local/ci
+          --soak-secs 300 --out interop/out/load-local/ci
       - if: always()
         shell: bash
         run: cat interop/out/load-local/ci/result.md >> "$GITHUB_STEP_SUMMARY"
@@ -153,21 +137,16 @@ jobs:
     name: Load against omniORB / omniORBpy
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    env:
-      IDL_PARSER_DIR: ${{ github.workspace }}/idl_parser
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - uses: actions/checkout@v4
-        with:
-          repository: sugarsweetrobotics/idl_parser
-          ref: 5eef768bb61e0ee7c5cd08c42c45789a45585f60
-          path: idl_parser
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      # rustorb-idl and idl_parser, pinned (as in ci.yml and interop.yml).
+      - run: pip install -r tools/rustorb-idl.txt
       - name: Build the omniORB image
         uses: docker/build-push-action@v6
         with:

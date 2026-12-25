@@ -75,6 +75,17 @@ struct Sample {
 /// How far the descriptors and threads may be above the warm-up sample at
 /// the end. Windows handles also count events, keys and the like that the
 /// system keeps for a while, so they get more room.
+/// The shortest time one round may take. Every round opens new TCP
+/// connections (up to `max_connections_per_server`, 4) and closes them, and
+/// each closed one keeps its local port in TIME_WAIT: 30 s on macOS and
+/// 120 s on Windows, with about 16 000 ephemeral ports. Unpaced, a round
+/// takes about 1.5 ms, so those ports run out within seconds and the
+/// connect fails with `TRANSIENT` (Linux reuses TIME_WAIT ports on loopback
+/// and never ran out). At 20 rounds a second the ports in TIME_WAIT stay
+/// below 10 000 on every system; this test looks for resources that grow,
+/// not for speed (tests/stress.rs does that).
+const MIN_ROUND: Duration = Duration::from_millis(50);
+
 #[cfg(not(windows))]
 const SLACK: usize = 2;
 #[cfg(windows)]
@@ -239,6 +250,15 @@ fn round(server: &Orb, ior: &str, servant: &Arc<SoakServant>, n: usize) {
     client.destroy().unwrap();
 }
 
+/// Runs `f`, then waits out the rest of [`MIN_ROUND`].
+fn paced(f: impl FnOnce()) {
+    let began = Instant::now();
+    f();
+    if let Some(rest) = MIN_ROUND.checked_sub(began.elapsed()) {
+        thread::sleep(rest);
+    }
+}
+
 #[test]
 fn resources_do_not_grow_over_a_long_run() {
     let secs: u64 = std::env::var("RUSTORB_SOAK_SECS")
@@ -267,7 +287,7 @@ fn resources_do_not_grow_over_a_long_run() {
     let start = Instant::now();
     let mut n = 0;
     while start.elapsed() < length / 5 || n < 10 {
-        round(&server, &ior, &servant, n);
+        paced(|| round(&server, &ior, &servant, n));
         n += 1;
     }
     let settle = || {
@@ -279,7 +299,7 @@ fn resources_do_not_grow_over_a_long_run() {
     let mut peak = base;
     let mut half = None;
     while start.elapsed() < length {
-        round(&server, &ior, &servant, n);
+        paced(|| round(&server, &ior, &servant, n));
         n += 1;
         if let (Some(p), Some(s)) = (peak.as_mut(), sample()) {
             p.rss_kib = p.rss_kib.max(s.rss_kib);
