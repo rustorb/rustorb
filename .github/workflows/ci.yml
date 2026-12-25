@@ -329,8 +329,12 @@ jobs:
           workspaces: fuzz
       # The prebuilt cargo-fuzz is a musl binary and would default to the musl
       # target, which the sanitizers do not support.
-      - name: Run each fuzz target for 60 seconds
+      # 60 seconds a target on main; 15 on a pull request, so that the
+      # fuzz job does not hold up the checks of a pull request.
+      - name: Run each fuzz target (60 s on main, 15 s on a pull request)
+        env:
+          FUZZ_SECONDS: ${{ github.event_name == 'pull_request' && '15' || '60' }}
         run: |
           for target in $(cargo fuzz list); do
-            cargo fuzz run --target x86_64-unknown-linux-gnu "$target" -- -max_total_time=60
+            cargo fuzz run --target x86_64-unknown-linux-gnu "$target" -- -max_total_time="$FUZZ_SECONDS"
           done
