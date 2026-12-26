@@ -44,6 +44,15 @@ jobs:
     env:
       # run-matrix.sh runs this many client / server pairs at a time.
       INTEROP_JOBS: "4"
+      # The release profile of the workspace uses fat LTO and one codegen
+      # unit, which made the cargo builds of each shard take about 3
+      # minutes. The matrix checks behaviour, not speed (run-load.sh only
+      # records its rates), so the shards build without LTO and with the
+      # default codegen units. The scripts still use --release and
+      # target/release, and every cargo build in them sees the same
+      # settings, so none of them rebuilds.
+      CARGO_PROFILE_RELEASE_LTO: "false"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
     steps:
       - uses: actions/checkout@v4
 
