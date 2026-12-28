@@ -44,6 +44,11 @@ interop/bench/run-bench.py --quick --stats --out /tmp/after
 interop/bench/compare-bench.py /tmp/before /tmp/after --counters
 ```
 
+[baselines/](baselines/) keeps runs that later work compares with:
+[baselines/refactor-327/](baselines/refactor-327/) is the `--quick --stats
+--impls rustorb` run the refactoring starts from ([docs/refactoring.md](../../docs/refactoring.md)).
+A directory there can be given to `compare-bench.py` as either run.
+
 `--rustorb-args "-ORBspinWait 20"` passes more ORB_init arguments to the
 rustorb implementations only (omniORB rejects options it does not know).
 
