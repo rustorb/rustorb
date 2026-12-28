@@ -13,7 +13,10 @@ use rustorb_core::giop::{
     LocateReplyHeader, LocateStatus, Message, MessageEncoder, MessageHeader, ReplyHeader,
     ReplyStatus, SystemExceptionBody, TargetAddress, Version, code_set, decode_message,
 };
-use rustorb_core::{CompletionStatus, Exception, Orb, OrbOptions, SystemExceptionKind, minor};
+use rustorb_core::{CompletionStatus, Orb, OrbOptions, SystemExceptionKind, minor};
+
+mod support;
+use support::client_orb;
 
 const KEY: &[u8] = b"test-key";
 
@@ -224,21 +227,6 @@ fn echo_long(r: &Received, _: &Server) -> Vec<Action> {
     }
 }
 
-fn orb() -> Orb {
-    Orb::with_options(OrbOptions::default()).unwrap()
-}
-
-fn call_long(obj: &rustorb_core::ObjectRef, v: i32) -> Result<i32, Exception> {
-    let reply = obj
-        .request("echo_long")
-        .args(move |out| {
-            out.write_i32(v);
-            Ok(())
-        })
-        .invoke()?;
-    Ok(reply.input().read::<i32>()?)
-}
-
 fn object(orb: &Orb, ior: &Ior) -> rustorb_core::ObjectRef {
     orb.string_to_object(&ior.to_ior_string(ByteOrder::Big).unwrap())
         .unwrap()
@@ -248,10 +236,10 @@ fn object(orb: &Orb, ior: &Ior) -> rustorb_core::ObjectRef {
 #[test]
 fn two_way_request_over_giop_1_2() {
     let server = Server::start(echo_long);
-    let orb = orb();
+    let orb = client_orb();
     let obj = object(&orb, &server.ior(Version::V1_2));
-    assert_eq!(call_long(&obj, 42).unwrap(), 42);
-    assert_eq!(call_long(&obj, -7).unwrap(), -7);
+    assert_eq!(support::echo_long(&obj, 42).unwrap(), 42);
+    assert_eq!(support::echo_long(&obj, -7).unwrap(), -7);
 
     let requests = server.requests();
     assert_eq!(requests.len(), 2);
@@ -278,13 +266,13 @@ fn two_way_request_over_giop_1_2() {
 #[test]
 fn giop_version_follows_the_profile_and_the_orb_limit() {
     let server = Server::start(echo_long);
-    let orb = orb();
+    let orb = client_orb();
     // corbaloc gives an IIOP 1.0 profile without code sets.
     let obj = orb
         .string_to_object(&format!("corbaloc::127.0.0.1:{}/test-key", server.port))
         .unwrap()
         .unwrap();
-    assert_eq!(call_long(&obj, 1).unwrap(), 1);
+    assert_eq!(support::echo_long(&obj, 1).unwrap(), 1);
 
     let options = OrbOptions {
         max_giop_version: Version::V1_1,
@@ -292,7 +280,7 @@ fn giop_version_follows_the_profile_and_the_orb_limit() {
     };
     let orb11 = Orb::with_options(options).unwrap();
     let obj11 = object(&orb11, &server.ior(Version::V1_2));
-    assert_eq!(call_long(&obj11, 2).unwrap(), 2);
+    assert_eq!(support::echo_long(&obj11, 2).unwrap(), 2);
 
     let requests = server.requests();
     assert_eq!(requests[0].version, Version::V1_0);
@@ -336,7 +324,7 @@ fn strings_use_the_negotiated_code_set() {
         false,
         std::mem::take(&mut components),
     );
-    let orb = orb();
+    let orb = client_orb();
     let obj = object(&orb, &ior);
     let reply = obj
         .request("echo_string")
@@ -394,7 +382,7 @@ fn system_and_user_exceptions() {
             _ => Vec::new(),
         }
     });
-    let orb = orb();
+    let orb = client_orb();
     let obj = object(&orb, &server.ior(Version::V1_2));
     assert!(obj.non_existent().unwrap());
 
@@ -424,10 +412,10 @@ fn location_forward_is_followed_and_remembered() {
             forward_to.encode(enc).unwrap()
         })
     });
-    let orb = orb();
+    let orb = client_orb();
     let obj = object(&orb, &forwarder.ior(Version::V1_2));
-    assert_eq!(call_long(&obj, 5).unwrap(), 5);
-    assert_eq!(call_long(&obj, 6).unwrap(), 6);
+    assert_eq!(support::echo_long(&obj, 5).unwrap(), 5);
+    assert_eq!(support::echo_long(&obj, 6).unwrap(), 6);
     assert_eq!(forwarder.requests().len(), 1);
     assert_eq!(target.requests().len(), 2);
     assert_eq!(obj.effective_ior(), target.ior(Version::V1_2));
@@ -445,9 +433,9 @@ fn unreachable_forward_falls_back_to_the_original() {
             echo_long(r, s)
         }
     });
-    let orb = orb();
+    let orb = client_orb();
     let obj = object(&orb, &server.ior(Version::V1_2));
-    assert_eq!(call_long(&obj, 9).unwrap(), 9);
+    assert_eq!(support::echo_long(&obj, 9).unwrap(), 9);
     assert_eq!(server.requests().len(), 2);
     assert_eq!(obj.effective_ior(), *obj.ior());
 }
@@ -466,7 +454,7 @@ fn forward_loops_end_with_transient() {
     };
     let orb = Orb::with_options(options).unwrap();
     let obj = object(&orb, &server.ior(Version::V1_2));
-    let e = call_long(&obj, 1).unwrap_err();
+    let e = support::echo_long(&obj, 1).unwrap_err();
     assert!(e.as_system().unwrap().is(SystemExceptionKind::TRANSIENT));
     assert_eq!(server.requests().len(), 4);
 }
@@ -492,9 +480,9 @@ fn needs_addressing_mode_resends_with_the_reference() {
             TargetAddress::Profile(_) => panic!("profile addressing was not asked for"),
         }
     });
-    let orb = orb();
+    let orb = client_orb();
     let obj = object(&orb, &server.ior(Version::V1_2));
-    assert_eq!(call_long(&obj, 3).unwrap(), 3);
+    assert_eq!(support::echo_long(&obj, 3).unwrap(), 3);
     assert_eq!(server.requests().len(), 2);
 }
 
@@ -510,9 +498,9 @@ fn close_connection_before_the_reply_retries_on_a_new_connection() {
             echo_long(r, s)
         }
     });
-    let orb = orb();
+    let orb = client_orb();
     let obj = object(&orb, &server.ior(Version::V1_2));
-    assert_eq!(call_long(&obj, 11).unwrap(), 11);
+    assert_eq!(support::echo_long(&obj, 11).unwrap(), 11);
     let requests = server.requests();
     assert_eq!(requests.len(), 2);
     assert_eq!(requests[1].connection, 1);
@@ -527,20 +515,20 @@ fn a_dropped_connection_is_comm_failure_and_the_next_call_reconnects() {
             echo_long(r, s)
         }
     });
-    let orb = orb();
+    let orb = client_orb();
     let obj = object(&orb, &server.ior(Version::V1_2));
-    let e = call_long(&obj, 1).unwrap_err();
+    let e = support::echo_long(&obj, 1).unwrap_err();
     let e = e.as_system().unwrap();
     assert!(e.is(SystemExceptionKind::COMM_FAILURE));
     assert_eq!(e.completed, CompletionStatus::Maybe);
-    assert_eq!(call_long(&obj, 2).unwrap(), 2);
+    assert_eq!(support::echo_long(&obj, 2).unwrap(), 2);
 }
 
 #[test]
 fn unreachable_server_is_transient() {
-    let orb = orb();
+    let orb = client_orb();
     let obj = object(&orb, &ior_for(closed_port(), Version::V1_2, true));
-    let e = call_long(&obj, 1).unwrap_err();
+    let e = support::echo_long(&obj, 1).unwrap_err();
     let e = e.as_system().unwrap();
     assert!(e.is(SystemExceptionKind::TRANSIENT));
     assert_eq!(e.completed, CompletionStatus::No);
@@ -556,9 +544,9 @@ fn alternate_addresses_are_tried_in_order() {
     .to_component(ByteOrder::Big)
     .unwrap();
     let ior = profile_ior(closed_port(), Version::V1_2, true, vec![alternate]);
-    let orb = orb();
+    let orb = client_orb();
     let obj = object(&orb, &ior);
-    assert_eq!(call_long(&obj, 8).unwrap(), 8);
+    assert_eq!(support::echo_long(&obj, 8).unwrap(), 8);
 }
 
 #[test]
@@ -570,7 +558,7 @@ fn request_timeout_cancels_the_request() {
     };
     let orb = Orb::with_options(options).unwrap();
     let obj = object(&orb, &server.ior(Version::V1_2));
-    let e = call_long(&obj, 1).unwrap_err();
+    let e = support::echo_long(&obj, 1).unwrap_err();
     let e = e.as_system().unwrap();
     assert!(e.is(SystemExceptionKind::TIMEOUT));
     assert_eq!(e.completed, CompletionStatus::Maybe);
@@ -588,13 +576,13 @@ fn request_timeout_cancels_the_request() {
 #[test]
 fn oneway_requests_expect_no_reply() {
     let server = Server::start(echo_long);
-    let orb = orb();
+    let orb = client_orb();
     let obj = object(&orb, &server.ior(Version::V1_2));
     obj.request("post")
         .args(|out| out.write_string("hi"))
         .send_oneway()
         .unwrap();
-    assert_eq!(call_long(&obj, 1).unwrap(), 1);
+    assert_eq!(support::echo_long(&obj, 1).unwrap(), 1);
     let requests = server.requests();
     let Message::Request { header, .. } = &requests[0].message else {
         unreachable!()
@@ -614,7 +602,7 @@ fn locate_requests() {
         })
     });
     let unknown = Server::start(|r, _| locate_reply(r, LocateStatus::UnknownObject, |_| {}));
-    let orb = orb();
+    let orb = client_orb();
     assert!(
         object(&orb, &forwarder.ior(Version::V1_2))
             .locate()
@@ -650,7 +638,7 @@ fn fragmented_replies_are_joined() {
         m.body().write_octets(&whole[split..]);
         vec![Action::Send(first), Action::Send(m.finish().unwrap())]
     });
-    let orb = orb();
+    let orb = client_orb();
     let obj = object(&orb, &server.ior(Version::V1_2));
     let reply = obj.request("values").invoke().unwrap();
     let values: Vec<f64> = reply.input().read().unwrap();
@@ -659,7 +647,7 @@ fn fragmented_replies_are_joined() {
 
 #[test]
 fn string_to_object_and_back() {
-    let orb = orb();
+    let orb = client_orb();
     let ior = ior_for(2809, Version::V1_2, true);
     let s = ior.to_ior_string(ByteOrder::Little).unwrap();
     let obj = orb.string_to_object(&s).unwrap().unwrap();
@@ -732,7 +720,7 @@ fn initial_references() {
         .unwrap();
     assert!(rir.is_equivalent(&ns));
 
-    let plain = self::orb();
+    let plain = client_orb();
     assert!(matches!(
         plain.resolve_initial_references("NameService"),
         Err(rustorb_core::ResolveError::InvalidName(_))
@@ -742,11 +730,11 @@ fn initial_references() {
 #[test]
 fn shutdown_refuses_new_calls() {
     let server = Server::start(echo_long);
-    let orb = orb();
+    let orb = client_orb();
     let obj = object(&orb, &server.ior(Version::V1_2));
-    assert_eq!(call_long(&obj, 1).unwrap(), 1);
+    assert_eq!(support::echo_long(&obj, 1).unwrap(), 1);
     orb.shutdown(true).unwrap();
-    let e = call_long(&obj, 2).unwrap_err();
+    let e = support::echo_long(&obj, 2).unwrap_err();
     let e = e.as_system().unwrap();
     assert!(e.is(SystemExceptionKind::BAD_INV_ORDER));
     assert_eq!(e.minor, minor::ORB_SHUT_DOWN);
@@ -759,11 +747,11 @@ fn shutdown_refuses_new_calls() {
     );
 }
 
-/// How long `call_long` on `obj` takes to fail with `TIMEOUT`, and its
+/// How long `echo_long` on `obj` takes to fail with `TIMEOUT`, and its
 /// completion status.
 fn time_out(obj: &rustorb_core::ObjectRef) -> (Duration, CompletionStatus) {
     let start = Instant::now();
-    let e = call_long(obj, 1).unwrap_err();
+    let e = support::echo_long(obj, 1).unwrap_err();
     let e = e.as_system().unwrap().clone();
     assert!(e.is(SystemExceptionKind::TIMEOUT), "{e:?}");
     (start.elapsed(), e.completed)
@@ -778,7 +766,7 @@ fn about(d: Duration, ms: u64) -> bool {
 #[test]
 fn call_timeouts_of_the_orb_the_thread_and_the_reference() {
     let server = Server::start(|_, _| Vec::new());
-    let orb = orb();
+    let orb = client_orb();
     let ior = server.ior(Version::V1_2);
     assert_eq!(orb.call_timeout(), None);
 
@@ -858,7 +846,7 @@ fn stuck_listener() -> (TcpListener, Vec<TcpStream>, u16) {
 fn timeouts_while_connecting() {
     let (_listener, _fillers, port) = stuck_listener();
     let ior = profile_ior(port, Version::V1_2, true, Vec::new());
-    let orb = orb();
+    let orb = client_orb();
     let obj = object(&orb, &ior);
 
     // The call timeout covers connecting.
@@ -899,7 +887,7 @@ fn large_replies_in_slow_pieces() {
         }
         _ => echo_long(r, s),
     });
-    let orb = orb();
+    let orb = client_orb();
     let obj = object(&orb, &server.ior(Version::V1_2));
     for round in 0..3 {
         let reply = obj.request("get").invoke().unwrap();
@@ -916,7 +904,7 @@ fn large_replies_in_slow_pieces() {
         assert!(got.iter().all(|&b| b == 9));
         // A small reply right after, on the same connection.
         let start = Instant::now();
-        assert_eq!(call_long(&obj, round).unwrap(), round);
+        assert_eq!(support::echo_long(&obj, round).unwrap(), round);
         assert!(start.elapsed() < Duration::from_secs(2));
     }
     assert!(server.requests().iter().all(|r| r.connection == 0));

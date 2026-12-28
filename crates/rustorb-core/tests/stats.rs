@@ -7,38 +7,10 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use rustorb_core::stats::{self, Counter};
-use rustorb_core::{
-    CompletionStatus, EndpointAddr, InStream, Orb, OrbOptions, Servant, ServerReply,
-    SystemException, SystemExceptionKind, minor,
-};
+use rustorb_core::{Orb, OrbOptions};
 
-struct Echo;
-
-impl Servant for Echo {
-    fn repository_id(&self) -> &str {
-        "IDL:test/Echo:1.0"
-    }
-
-    fn dispatch(
-        &self,
-        operation: &str,
-        input: &mut InStream<'_>,
-        reply: &mut ServerReply,
-    ) -> Result<(), SystemException> {
-        match operation {
-            "echo_long" => {
-                let v = input.read::<i32>()?;
-                reply.output().write_i32(v);
-                Ok(())
-            }
-            _ => Err(SystemException::new(
-                SystemExceptionKind::BAD_OPERATION,
-                minor::UNKNOWN_OPERATION,
-                CompletionStatus::No,
-            )),
-        }
-    }
-}
+mod support;
+use support::Echo;
 
 #[test]
 fn counts_the_paths_of_calls_once_enabled() {
@@ -53,10 +25,7 @@ fn counts_the_paths_of_calls_once_enabled() {
     options.parse_args(&mut args).unwrap();
     assert_eq!(args, ["prog"]);
     assert_eq!(options.statistics, Some(true));
-    options.endpoints = vec![EndpointAddr {
-        host: "127.0.0.1".into(),
-        port: 0,
-    }];
+    options.endpoints = vec![support::loopback(0)];
     let server = Orb::with_options(options).unwrap();
     assert!(stats::enabled());
 

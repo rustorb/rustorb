@@ -8,12 +8,14 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use rustorb_core::{
-    AdapterActivator, CompletionStatus, Cookie, EndpointAddr, Exception, IdAssignment,
-    IdUniqueness, InStream, Lifespan, ObjectRef, Orb, OrbOptions, Poa, PoaCurrent, PoaError,
-    Policy, RequestProcessing, Servant, ServantActivator, ServantLocator, ServantManager,
-    ServantManagerError, ServantRetention, ServerReply, SystemException, SystemExceptionKind,
-    ThreadPolicy, minor,
+    AdapterActivator, Cookie, Exception, IdAssignment, IdUniqueness, InStream, Lifespan, ObjectRef,
+    Orb, OrbOptions, Poa, PoaCurrent, PoaError, Policy, RequestProcessing, Servant,
+    ServantActivator, ServantLocator, ServantManager, ServantManagerError, ServantRetention,
+    ServerReply, SystemException, SystemExceptionKind, ThreadPolicy, minor,
 };
+
+mod support;
+use support::{remote, server_orb, sys, system_of};
 
 const PROBE_ID: &str = "IDL:test/Probe:1.0";
 
@@ -56,17 +58,6 @@ impl Probe {
             name: name.into(),
             ..Probe::default()
         })
-    }
-}
-
-fn sys(kind: SystemExceptionKind, minor: u32) -> SystemException {
-    SystemException::new(kind, minor, CompletionStatus::No)
-}
-
-fn system_of(e: Exception) -> SystemException {
-    match e {
-        Exception::System(e) => e,
-        Exception::User(u) => panic!("unexpected user exception {}", u.repository_id()),
     }
 }
 
@@ -121,25 +112,6 @@ impl Servant for Probe {
             )),
         }
     }
-}
-
-fn server_orb() -> Orb {
-    let options = OrbOptions {
-        endpoints: vec![EndpointAddr {
-            host: "127.0.0.1".into(),
-            port: 0,
-        }],
-        ..OrbOptions::default()
-    };
-    Orb::with_options(options).unwrap()
-}
-
-/// The same reference through another ORB, so that calls go over TCP.
-fn remote(client: &Orb, server: &Orb, obj: &ObjectRef) -> ObjectRef {
-    client
-        .string_to_object(&server.object_to_string(Some(obj)).unwrap())
-        .unwrap()
-        .unwrap()
 }
 
 fn who(obj: &ObjectRef) -> Result<String, Exception> {

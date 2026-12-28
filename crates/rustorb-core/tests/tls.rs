@@ -8,44 +8,11 @@ use std::thread;
 
 use rustorb_core::giop::{SslSecTrans, association_options, component_tag};
 use rustorb_core::{
-    ClientAuth, CompletionStatus, EndpointAddr, Exception, InStream, ObjectRef, Orb, OrbOptions,
-    Servant, ServerReply, SystemException, SystemExceptionKind, TlsOptions, minor,
+    ClientAuth, EndpointAddr, ObjectRef, Orb, OrbOptions, SystemExceptionKind, TlsOptions,
 };
 
-const TEST_ID: &str = "IDL:test/Tls:1.0";
-
-struct Echo;
-
-impl Servant for Echo {
-    fn repository_id(&self) -> &str {
-        TEST_ID
-    }
-
-    fn dispatch(
-        &self,
-        operation: &str,
-        input: &mut InStream<'_>,
-        reply: &mut ServerReply,
-    ) -> Result<(), SystemException> {
-        match operation {
-            "echo_long" => {
-                let v = input.read::<i32>()?;
-                reply.output().write_i32(v);
-                Ok(())
-            }
-            "echo_octets" => {
-                let v = input.read_octet_seq()?.to_vec();
-                reply.output().write_octet_seq(&v)?;
-                Ok(())
-            }
-            _ => Err(SystemException::new(
-                SystemExceptionKind::BAD_OPERATION,
-                minor::UNKNOWN_OPERATION,
-                CompletionStatus::No,
-            )),
-        }
-    }
-}
+mod support;
+use support::{Echo, activate, echo_long, echo_octets, loopback, remote, system};
 
 fn file(name: &str) -> Option<PathBuf> {
     Some(
@@ -55,19 +22,12 @@ fn file(name: &str) -> Option<PathBuf> {
     )
 }
 
-fn local(port: u16) -> EndpointAddr {
-    EndpointAddr {
-        host: "127.0.0.1".into(),
-        port,
-    }
-}
-
 /// A server with one TLS endpoint, `cert` and its key, and the test CA
 /// for client certificates.
 fn tls_server(cert: &str, client_auth: ClientAuth, plain: bool) -> OrbOptions {
     OrbOptions {
-        endpoints: if plain { vec![local(0)] } else { Vec::new() },
-        tls_endpoints: vec![local(0)],
+        endpoints: if plain { vec![loopback(0)] } else { Vec::new() },
+        tls_endpoints: vec![loopback(0)],
         tls: TlsOptions {
             ca_file: file("ca.pem"),
             cert_file: file(&format!("{cert}.pem")),
@@ -96,47 +56,7 @@ fn tls_client(ca: &str, cert: bool) -> OrbOptions {
 }
 
 fn serve(orb: &Orb) -> ObjectRef {
-    let root = orb.root_poa().unwrap();
-    let id = root.activate_object(Arc::new(Echo)).unwrap();
-    root.the_poa_manager().activate().unwrap();
-    root.id_to_reference(&id).unwrap()
-}
-
-fn remote(client: &Orb, server: &Orb, obj: &ObjectRef) -> ObjectRef {
-    client
-        .string_to_object(&server.object_to_string(Some(obj)).unwrap())
-        .unwrap()
-        .unwrap()
-}
-
-fn echo_long(obj: &ObjectRef, v: i32) -> Result<i32, Exception> {
-    let reply = obj
-        .request("echo_long")
-        .args(move |out| {
-            out.write_i32(v);
-            Ok(())
-        })
-        .invoke()?;
-    Ok(reply.input().read::<i32>()?)
-}
-
-fn echo_octets(obj: &ObjectRef, data: &[u8]) -> Result<Vec<u8>, Exception> {
-    let reply = obj
-        .request("echo_octets")
-        .args(|out| Ok(out.write_octet_seq(data)?))
-        .invoke()?;
-    Ok(reply
-        .input()
-        .read_octet_seq()
-        .map_err(SystemException::from)?
-        .to_vec())
-}
-
-fn system<T: std::fmt::Debug>(result: Result<T, Exception>) -> SystemException {
-    match result {
-        Err(Exception::System(e)) => e,
-        other => panic!("expected a system exception, got {other:?}"),
-    }
+    activate(orb, Arc::new(Echo))
 }
 
 /// The `TAG_SSL_SEC_TRANS` component and the port of each IIOP profile.

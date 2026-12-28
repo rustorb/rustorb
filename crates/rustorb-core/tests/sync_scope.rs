@@ -20,16 +20,15 @@ use rustorb_core::policy::{
     thread_policy_overrides,
 };
 use rustorb_core::{
-    Any, EndpointAddr, InStream, ObjectRef, Orb, OrbOptions, PolicyError, PolicyValue, Servant,
-    ServerReply, SetOverrideType, SystemException, SystemExceptionKind, TCKind, TypeCode, Value,
+    Any, InStream, ObjectRef, Orb, OrbOptions, PolicyError, PolicyValue, Servant, ServerReply,
+    SetOverrideType, SystemException, SystemExceptionKind, TCKind, TypeCode, Value,
 };
+
+mod support;
 
 fn server_orb(options: OrbOptions) -> Orb {
     Orb::with_options(OrbOptions {
-        endpoints: vec![EndpointAddr {
-            host: "127.0.0.1".into(),
-            port: 0,
-        }],
+        endpoints: vec![support::loopback(0)],
         ..options
     })
     .unwrap()

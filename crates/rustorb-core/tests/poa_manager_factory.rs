@@ -8,9 +8,12 @@ use std::thread;
 use std::time::Duration;
 
 use rustorb_core::{
-    EndpointAddr, Exception, IdAssignment, InStream, ObjectRef, Orb, OrbOptions, PoaError,
-    PoaManagerState, Policy, PolicyError, PolicyValue, Servant, ServerReply, SystemExceptionKind,
+    Exception, IdAssignment, InStream, ObjectRef, Orb, PoaError, PoaManagerState, Policy,
+    PolicyError, PolicyValue, Servant, ServerReply, SystemExceptionKind,
 };
+
+mod support;
+use support::server_orb;
 
 struct Echo;
 
@@ -29,17 +32,6 @@ impl Servant for Echo {
         reply.output().write_i32(v);
         Ok(())
     }
-}
-
-fn server_orb() -> Orb {
-    Orb::with_options(OrbOptions {
-        endpoints: vec![EndpointAddr {
-            host: "127.0.0.1".into(),
-            port: 0,
-        }],
-        ..OrbOptions::default()
-    })
-    .unwrap()
 }
 
 fn echo(obj: &ObjectRef, v: i32) -> Result<i32, Exception> {

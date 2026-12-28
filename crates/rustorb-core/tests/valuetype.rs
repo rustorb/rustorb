@@ -5,9 +5,11 @@ use std::sync::Arc;
 
 use rustorb_core::cdr::{ByteOrder, Decoder, Encoder, Encoding};
 use rustorb_core::{
-    Any, CompletionStatus, EndpointAddr, InStream, Orb, OrbOptions, OutStream, Servant,
-    ServerReply, SystemException, SystemExceptionKind, TCKind, TypeCode, Value, ValueRef, minor,
+    Any, InStream, Orb, OrbOptions, OutStream, Servant, ServerReply, SystemException,
+    SystemExceptionKind, TCKind, TypeCode, Value, ValueRef, minor,
 };
+
+mod support;
 
 fn long() -> TypeCode {
     TypeCode::simple(TCKind::Long).unwrap()
@@ -411,10 +413,9 @@ impl Servant for ValueEcho {
                 out.write_any(&a)?;
                 out.write_any(&b)
             }
-            _ => Err(SystemException::new(
+            _ => Err(support::sys(
                 SystemExceptionKind::BAD_OPERATION,
                 minor::UNKNOWN_OPERATION,
-                CompletionStatus::No,
             )),
         }
     }
@@ -424,10 +425,7 @@ impl Servant for ValueEcho {
 #[test]
 fn values_in_anys_between_orbs() {
     let server = Orb::with_options(OrbOptions {
-        endpoints: vec![EndpointAddr {
-            host: "127.0.0.1".into(),
-            port: 0,
-        }],
+        endpoints: vec![support::loopback(0)],
         ..OrbOptions::default()
     })
     .unwrap();

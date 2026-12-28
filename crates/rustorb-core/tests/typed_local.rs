@@ -9,10 +9,12 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use rustorb_core::cdr::CdrEncode;
 use rustorb_core::stats::{self, Counter};
 use rustorb_core::{
-    CompletionStatus, EndpointAddr, IdAssignment, InStream, Lifespan, ObjectRef, Orb, OrbOptions,
-    Poa, PoaCurrent, Policy, Servant, ServerReply, SystemException, SystemExceptionKind,
-    ThreadPolicy,
+    CompletionStatus, IdAssignment, InStream, Lifespan, ObjectRef, Orb, OrbOptions, Poa,
+    PoaCurrent, Policy, Servant, ServerReply, SystemException, SystemExceptionKind, ThreadPolicy,
 };
+
+mod support;
+use support::server_orb;
 
 const ID: &str = "IDL:test/Adder:1.0";
 
@@ -43,11 +45,7 @@ struct Adder {
 impl Adder {
     fn add(&self, a: i32, b: &[i32]) -> Result<i32, SystemException> {
         if a < 0 {
-            return Err(SystemException::new(
-                SystemExceptionKind::BAD_PARAM,
-                7,
-                CompletionStatus::No,
-            ));
+            return Err(support::sys(SystemExceptionKind::BAD_PARAM, 7));
         }
         if a == 999 {
             panic!("servant failed");
@@ -78,11 +76,7 @@ impl Servant for Adder {
                 reply.output().write_i32(r);
                 Ok(())
             }
-            _ => Err(SystemException::new(
-                SystemExceptionKind::BAD_OPERATION,
-                0,
-                CompletionStatus::No,
-            )),
+            _ => Err(support::sys(SystemExceptionKind::BAD_OPERATION, 0)),
         }
     }
 
@@ -103,14 +97,7 @@ impl Servant for Adder {
 }
 
 fn setup(policies: &[Policy]) -> (Orb, Arc<Adder>, ObjectRef, Poa) {
-    let orb = Orb::with_options(OrbOptions {
-        endpoints: vec![EndpointAddr {
-            host: "127.0.0.1".into(),
-            port: 0,
-        }],
-        ..OrbOptions::default()
-    })
-    .unwrap();
+    let orb = server_orb();
     let root = orb.root_poa().unwrap();
     let mut all = vec![
         Policy::Lifespan(Lifespan::Persistent),

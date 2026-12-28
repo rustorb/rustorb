@@ -11,10 +11,13 @@ use std::time::{Duration, Instant};
 
 use rustorb_core::policy::BIDIRECTIONAL_POLICY_TYPE;
 use rustorb_core::{
-    Any, Bidirectional, CompletionStatus, EndpointAddr, Exception, InStream, ObjectRef, Orb,
-    OrbOptions, Policy, PolicyValue, Servant, ServerReply, SetOverrideType, SystemException,
-    SystemExceptionKind, TCKind, TypeCode, Value,
+    Any, Bidirectional, CompletionStatus, Exception, InStream, ObjectRef, Orb, OrbOptions, Policy,
+    PolicyValue, Servant, ServerReply, SetOverrideType, SystemException, SystemExceptionKind,
+    TCKind, TypeCode, Value,
 };
+
+mod support;
+use support::{kind_of, loopback};
 
 /// The server: `call_back(cb, n)` returns `cb.notify(n) + 1`;
 /// `call_back_later(cb, ms)` (oneway) calls `cb.slow(ms)` from a thread of
@@ -77,11 +80,7 @@ impl Servant for Server {
                 });
                 Ok(())
             }
-            _ => Err(SystemException::new(
-                SystemExceptionKind::BAD_OPERATION,
-                0,
-                CompletionStatus::No,
-            )),
+            _ => Err(support::sys(SystemExceptionKind::BAD_OPERATION, 0)),
         }
     }
 }
@@ -114,11 +113,7 @@ impl Servant for Callback {
                 thread::sleep(Duration::from_millis(ms.into()));
                 Ok(())
             }
-            _ => Err(SystemException::new(
-                SystemExceptionKind::BAD_OPERATION,
-                0,
-                CompletionStatus::No,
-            )),
+            _ => Err(support::sys(SystemExceptionKind::BAD_OPERATION, 0)),
         }
     }
 }
@@ -192,13 +187,6 @@ impl Drop for Setup {
     }
 }
 
-fn local_endpoint() -> Vec<EndpointAddr> {
-    vec![EndpointAddr {
-        host: "127.0.0.1".into(),
-        port: 0,
-    }]
-}
-
 /// A server ORB with the Server object behind a proxy, and a client ORB
 /// whose callback object is published at an address nobody listens on
 /// (`127.0.0.1:1`), in a POA with the BidirectionalPolicy `cb_policy`.
@@ -208,7 +196,7 @@ fn setup(
     cb_policy: Bidirectional,
 ) -> Setup {
     let server = Orb::with_options(OrbOptions {
-        endpoints: local_endpoint(),
+        endpoints: vec![loopback(0)],
         ..server_options
     })
     .unwrap();
@@ -230,11 +218,8 @@ fn setup(
         .collect();
 
     let client = Orb::with_options(OrbOptions {
-        endpoints: local_endpoint(),
-        endpoint_publish: Some(EndpointAddr {
-            host: "127.0.0.1".into(),
-            port: 1,
-        }),
+        endpoints: vec![loopback(0)],
+        endpoint_publish: Some(loopback(1)),
         ..client_options
     })
     .unwrap();
@@ -316,13 +301,6 @@ fn accepting() -> OrbOptions {
     }
 }
 
-fn kind_of(e: Exception) -> SystemExceptionKind {
-    match e {
-        Exception::System(e) => e.kind().unwrap(),
-        Exception::User(u) => panic!("unexpected user exception {}", u.repository_id()),
-    }
-}
-
 #[test]
 fn server_calls_back_over_the_clients_connection() {
     let s = setup(accepting(), offering(), Bidirectional::Both);
@@ -359,7 +337,7 @@ fn server_that_does_not_accept_connects_to_the_client() {
     // The client is published at a port nobody listens on.
     let s = setup(OrbOptions::default(), offering(), Bidirectional::Both);
     assert_eq!(
-        kind_of(call_back(&s, 1).unwrap_err()),
+        kind_of(&call_back(&s, 1).unwrap_err()),
         SystemExceptionKind::TRANSIENT
     );
     assert_eq!(s.callback.calls.load(Ordering::SeqCst), 0);
@@ -369,7 +347,7 @@ fn server_that_does_not_accept_connects_to_the_client() {
 fn client_that_does_not_offer_is_not_called_back_over_its_connection() {
     let s = setup(accepting(), OrbOptions::default(), Bidirectional::Both);
     assert_eq!(
-        kind_of(call_back(&s, 1).unwrap_err()),
+        kind_of(&call_back(&s, 1).unwrap_err()),
         SystemExceptionKind::TRANSIENT
     );
 }
@@ -378,7 +356,7 @@ fn client_that_does_not_offer_is_not_called_back_over_its_connection() {
 fn poa_without_bidirectional_policy_refuses_callbacks() {
     let s = setup(accepting(), offering(), Bidirectional::Normal);
     assert_eq!(
-        kind_of(call_back(&s, 1).unwrap_err()),
+        kind_of(&call_back(&s, 1).unwrap_err()),
         SystemExceptionKind::NO_PERMISSION
     );
     assert_eq!(s.callback.calls.load(Ordering::SeqCst), 0);

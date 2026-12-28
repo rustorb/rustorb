@@ -10,9 +10,12 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use rustorb_core::{
-    CompletionStatus, EndpointAddr, InStream, ObjectRef, Orb, OrbOptions, Servant, ServerReply,
-    SystemException, SystemExceptionKind,
+    InStream, ObjectRef, Orb, OrbOptions, Servant, ServerReply, SystemException,
+    SystemExceptionKind,
 };
+
+mod support;
+use support::echo_long;
 
 const ECHO_ID: &str = "IDL:test/Echo:1.0";
 
@@ -47,11 +50,7 @@ impl Servant for Echo {
                 self.oneways.fetch_add(1, Ordering::SeqCst);
                 Ok(())
             }
-            _ => Err(SystemException::new(
-                SystemExceptionKind::BAD_OPERATION,
-                0,
-                CompletionStatus::No,
-            )),
+            _ => Err(support::sys(SystemExceptionKind::BAD_OPERATION, 0)),
         }
     }
 }
@@ -145,10 +144,7 @@ impl Drop for Setup {
 /// ORB with a reference to the object through the proxy.
 fn setup(server_options: OrbOptions, client_options: OrbOptions) -> Setup {
     let server = Orb::with_options(OrbOptions {
-        endpoints: vec![EndpointAddr {
-            host: "127.0.0.1".into(),
-            port: 0,
-        }],
+        endpoints: vec![support::loopback(0)],
         ..server_options
     })
     .unwrap();
@@ -195,17 +191,6 @@ fn object_key_url(orb: &Orb, ior: &str) -> String {
         .collect()
 }
 
-fn echo(obj: &ObjectRef, v: i32) -> Result<i32, rustorb_core::Exception> {
-    let reply = obj
-        .request("echo_long")
-        .args(|out| {
-            out.write_i32(v);
-            Ok(())
-        })
-        .invoke()?;
-    Ok(reply.input().read::<i32>().unwrap())
-}
-
 fn options(client_idle: Option<u64>, server_idle: Option<u64>) -> OrbOptions {
     OrbOptions {
         client_idle_timeout: client_idle.map(Duration::from_millis),
@@ -217,19 +202,19 @@ fn options(client_idle: Option<u64>, server_idle: Option<u64>) -> OrbOptions {
 #[test]
 fn client_closes_idle_connection_and_reconnects() {
     let s = setup(options(None, None), options(Some(100), None));
-    assert_eq!(echo(&s.obj, 1).unwrap(), 1);
+    assert_eq!(echo_long(&s.obj, 1).unwrap(), 1);
     assert_eq!(s.proxy.accepted(), 1);
     assert!(eventually(|| s.proxy.open() == 0), "not closed");
-    assert_eq!(echo(&s.obj, 2).unwrap(), 2);
+    assert_eq!(echo_long(&s.obj, 2).unwrap(), 2);
     assert_eq!(s.proxy.accepted(), 2);
 }
 
 #[test]
 fn server_closes_idle_connection_and_client_reconnects() {
     let s = setup(options(None, Some(100)), options(None, None));
-    assert_eq!(echo(&s.obj, 1).unwrap(), 1);
+    assert_eq!(echo_long(&s.obj, 1).unwrap(), 1);
     assert!(eventually(|| s.proxy.open() == 0), "not closed");
-    assert_eq!(echo(&s.obj, 2).unwrap(), 2);
+    assert_eq!(echo_long(&s.obj, 2).unwrap(), 2);
     assert_eq!(s.proxy.accepted(), 2);
 }
 
@@ -250,10 +235,10 @@ fn not_closed_while_a_reply_is_awaited() {
 #[test]
 fn no_timeout_keeps_connections() {
     let s = setup(options(None, None), options(None, None));
-    assert_eq!(echo(&s.obj, 1).unwrap(), 1);
+    assert_eq!(echo_long(&s.obj, 1).unwrap(), 1);
     thread::sleep(Duration::from_millis(300));
     assert_eq!(s.proxy.open(), 1);
-    assert_eq!(echo(&s.obj, 2).unwrap(), 2);
+    assert_eq!(echo_long(&s.obj, 2).unwrap(), 2);
     assert_eq!(s.proxy.accepted(), 1);
 }
 
@@ -273,7 +258,7 @@ fn calls_racing_the_close_succeed() {
                     start.wait();
                     for i in 0..rounds {
                         let v = i32::try_from(t * 1000 + i).unwrap();
-                        assert_eq!(echo(&obj, v).unwrap(), v);
+                        assert_eq!(echo_long(&obj, v).unwrap(), v);
                         obj.request("note").send_oneway().unwrap();
                         thread::sleep(Duration::from_millis(((t + i) % 5 * 8) as u64));
                     }
@@ -309,10 +294,10 @@ fn keeping(client_idle: Option<u64>) -> OrbOptions {
 fn server_closes_the_connection_a_caller_keeps_reading() {
     let s = setup(options(None, Some(100)), keeping(None));
     let started = Instant::now();
-    assert_eq!(echo(&s.obj, 1).unwrap(), 1);
+    assert_eq!(echo_long(&s.obj, 1).unwrap(), 1);
     // The server's CloseConnection is read with the next call.
     thread::sleep(Duration::from_millis(400));
-    assert_eq!(echo(&s.obj, 2).unwrap(), 2);
+    assert_eq!(echo_long(&s.obj, 2).unwrap(), 2);
     assert_eq!(s.proxy.accepted(), 2);
     assert!(started.elapsed() < Duration::from_secs(10));
 }
@@ -332,7 +317,7 @@ fn calls_from_many_threads_while_a_caller_keeps_reading() {
                     start.wait();
                     for i in 0..rounds {
                         let v = i32::try_from(t * 1000 + i).unwrap();
-                        assert_eq!(echo(&obj, v).unwrap(), v);
+                        assert_eq!(echo_long(&obj, v).unwrap(), v);
                         if (t + i) % 7 == 0 {
                             thread::sleep(Duration::from_millis(((t + i) % 3 * 10) as u64));
                         }
@@ -375,7 +360,7 @@ fn callers_on_one_connection_get_their_own_replies() {
                     start.wait();
                     for i in 0..rounds {
                         let v = i32::try_from(t * 10_000 + i).unwrap();
-                        assert_eq!(echo(&obj, v).unwrap(), v);
+                        assert_eq!(echo_long(&obj, v).unwrap(), v);
                     }
                 })
             })
@@ -391,10 +376,7 @@ fn callers_on_one_connection_get_their_own_replies() {
 #[test]
 fn server_sends_close_connection() {
     let server = Orb::with_options(OrbOptions {
-        endpoints: vec![EndpointAddr {
-            host: "127.0.0.1".into(),
-            port: 0,
-        }],
+        endpoints: vec![support::loopback(0)],
         ..options(None, Some(50))
     })
     .unwrap();
@@ -436,8 +418,8 @@ fn connection_limit_closes_least_used() {
     let ior = s.client.object_to_string(Some(&s.obj)).unwrap();
     let obj2 = other.string_to_object(&ior).unwrap().unwrap();
     for i in 0..5 {
-        assert_eq!(echo(&s.obj, i).unwrap(), i);
-        assert_eq!(echo(&obj2, i).unwrap(), i);
+        assert_eq!(echo_long(&s.obj, i).unwrap(), i);
+        assert_eq!(echo_long(&obj2, i).unwrap(), i);
     }
     assert!(s.proxy.accepted() >= 10);
     assert!(eventually(|| s.proxy.open() <= 1));
@@ -501,7 +483,7 @@ fn concurrent_calls_open_connections_up_to_the_limit() {
 fn calls_in_turn_use_one_connection() {
     let s = setup(options(None, None), options(None, None));
     for i in 0..50 {
-        assert_eq!(echo(&s.obj, i).unwrap(), i);
+        assert_eq!(echo_long(&s.obj, i).unwrap(), i);
     }
     sleep_from(&s.obj, 1, 3, 1);
     assert_eq!(s.proxy.accepted(), 1);
@@ -515,7 +497,7 @@ fn extra_connections_close_when_idle() {
     sleep_from(&s.obj, 4, 2, 50);
     assert_eq!(s.proxy.accepted(), 4);
     assert!(eventually(|| s.proxy.open() == 0));
-    assert_eq!(echo(&s.obj, 7).unwrap(), 7);
+    assert_eq!(echo_long(&s.obj, 7).unwrap(), 7);
     assert_eq!(s.proxy.accepted(), 5);
 }
 
@@ -528,7 +510,7 @@ fn server_closing_every_connection_is_survived() {
         sleep_from(&s.obj, 4, 1, 20);
         thread::sleep(Duration::from_millis(150));
     }
-    assert_eq!(echo(&s.obj, 1).unwrap(), 1);
+    assert_eq!(echo_long(&s.obj, 1).unwrap(), 1);
 }
 
 #[test]

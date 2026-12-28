@@ -17,9 +17,12 @@ use std::time::{Duration, Instant};
 use rustorb_core::cdr::ByteOrder;
 use rustorb_core::giop::{IiopProfile, Ior, Version};
 use rustorb_core::{
-    CompletionStatus, EndpointAddr, Exception, IdAssignment, InStream, Lifespan, ObjectRef, Octets,
-    Orb, OrbOptions, Policy, Servant, ServerReply, SystemException, SystemExceptionKind, minor,
+    CompletionStatus, Exception, IdAssignment, InStream, Lifespan, ObjectRef, Octets, Orb,
+    OrbOptions, Policy, Servant, ServerReply, SystemException, SystemExceptionKind, minor,
 };
+
+mod support;
+use support::{echo_long, echo_octets, kind_of, remote, sys, system};
 
 const LOAD_ID: &str = "IDL:test/Load:1.0";
 
@@ -29,10 +32,6 @@ fn scale() -> usize {
         .and_then(|s| s.parse().ok())
         .filter(|&n| n > 0)
         .unwrap_or(1)
-}
-
-fn sys(kind: SystemExceptionKind) -> SystemException {
-    SystemException::new(kind, 0, CompletionStatus::No)
 }
 
 /// The servant of every test. `relay(depth)` calls `peer.relay(depth - 1)`
@@ -95,7 +94,7 @@ impl Servant for LoadServant {
                         .invoke()
                         .map_err(|e| match e {
                             Exception::System(e) => e,
-                            Exception::User(_) => sys(SystemExceptionKind::UNKNOWN),
+                            Exception::User(_) => sys(SystemExceptionKind::UNKNOWN, 0),
                         })?;
                 }
                 reply.output().write_u32(depth);
@@ -107,10 +106,9 @@ impl Servant for LoadServant {
                 self.oneways.fetch_add(1, Ordering::Relaxed);
                 Ok(())
             }
-            _ => Err(SystemException::new(
+            _ => Err(sys(
                 SystemExceptionKind::BAD_OPERATION,
                 minor::UNKNOWN_OPERATION,
-                CompletionStatus::No,
             )),
         }
     }
@@ -118,10 +116,7 @@ impl Servant for LoadServant {
 
 fn server_options(port: u16) -> OrbOptions {
     OrbOptions {
-        endpoints: vec![EndpointAddr {
-            host: "127.0.0.1".into(),
-            port,
-        }],
+        endpoints: vec![support::loopback(port)],
         ..OrbOptions::default()
     }
 }
@@ -157,14 +152,6 @@ fn serve(orb: &Orb, servant: Arc<LoadServant>) -> ObjectRef {
     poa.id_to_reference(b"obj").unwrap()
 }
 
-/// `obj` as seen by `client` (a reference that goes over TCP).
-fn remote(client: &Orb, server: &Orb, obj: &ObjectRef) -> ObjectRef {
-    client
-        .string_to_object(&server.object_to_string(Some(obj)).unwrap())
-        .unwrap()
-        .unwrap()
-}
-
 /// `obj` with its IIOP profile pointing to `port` on localhost.
 fn via_port(orb: &Orb, obj: &ObjectRef, port: u16) -> ObjectRef {
     let mut profile: IiopProfile = obj.ior().iiop_profiles().next().unwrap().unwrap();
@@ -177,17 +164,6 @@ fn via_port(orb: &Orb, obj: &ObjectRef, port: u16) -> ObjectRef {
     orb.string_to_object(&ior.to_ior_string(ByteOrder::Big).unwrap())
         .unwrap()
         .unwrap()
-}
-
-fn echo_long(obj: &ObjectRef, v: i32) -> Result<i32, Exception> {
-    let reply = obj
-        .request("echo_long")
-        .args(move |out| {
-            out.write_i32(v);
-            Ok(())
-        })
-        .invoke()?;
-    Ok(reply.input().read::<i32>()?)
 }
 
 /// Like [`echo_octets`], with the octets shared rather than copied on both
@@ -203,18 +179,6 @@ fn echo_octets_shared(obj: &ObjectRef, data: &Octets) -> Result<Octets, Exceptio
         .map_err(SystemException::from)?)
 }
 
-fn echo_octets(obj: &ObjectRef, data: &[u8]) -> Result<Vec<u8>, Exception> {
-    let reply = obj
-        .request("echo_octets")
-        .args(|out| Ok(out.write_octet_seq(data)?))
-        .invoke()?;
-    Ok(reply
-        .input()
-        .read_octet_seq()
-        .map_err(SystemException::from)?
-        .to_vec())
-}
-
 fn relay(obj: &ObjectRef, depth: u32) -> Result<u32, Exception> {
     let reply = obj
         .request("relay")
@@ -224,13 +188,6 @@ fn relay(obj: &ObjectRef, depth: u32) -> Result<u32, Exception> {
         })
         .invoke()?;
     Ok(reply.input().read::<u32>()?)
-}
-
-fn kind_of(e: &Exception) -> SystemExceptionKind {
-    match e {
-        Exception::System(e) => e.kind().unwrap(),
-        Exception::User(u) => panic!("unexpected user exception {u:?}"),
-    }
 }
 
 fn free_port() -> u16 {
@@ -1082,11 +1039,4 @@ fn a_stalled_connection_does_not_hold_up_the_others() {
     stuck_client.destroy().unwrap();
     client.destroy().unwrap();
     server.destroy().unwrap();
-}
-
-fn system<T: std::fmt::Debug>(result: Result<T, Exception>) -> SystemException {
-    match result {
-        Err(Exception::System(e)) => e,
-        other => panic!("expected a system exception, got {other:?}"),
-    }
 }

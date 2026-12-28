@@ -5,12 +5,14 @@ use std::process::Command;
 use std::sync::{Arc, Mutex};
 
 use rustorb_core::{
-    CompletionStatus, EndpointAddr, InStream, ObjectRef, Orb, OrbOptions, Servant, ServerReply,
-    SystemException, SystemExceptionKind,
+    InStream, ObjectRef, Orb, Servant, ServerReply, SystemException, SystemExceptionKind,
 };
 use tracing::field::{Field, Visit};
 use tracing::span::{Attributes, Id, Record};
 use tracing::{Event, Level, Metadata, Subscriber};
+
+mod support;
+use support::{activate, remote, server_options};
 
 const ECHO_ID: &str = "IDL:test/Echo:1.0";
 
@@ -33,11 +35,7 @@ impl Servant for Echo {
                 reply.output().write_i32(v);
                 Ok(())
             }
-            _ => Err(SystemException::new(
-                SystemExceptionKind::NO_PERMISSION,
-                3,
-                CompletionStatus::No,
-            )),
+            _ => Err(support::sys(SystemExceptionKind::NO_PERMISSION, 3)),
         }
     }
 }
@@ -46,22 +44,12 @@ impl Servant for Echo {
 /// reference in the client.
 /// Both take the ORB options in `args`.
 fn pair(mut args: Vec<String>) -> (Orb, Orb, ObjectRef) {
-    let mut options = OrbOptions {
-        endpoints: vec![EndpointAddr {
-            host: "127.0.0.1".into(),
-            port: 0,
-        }],
-        ..OrbOptions::default()
-    };
+    let mut options = server_options();
     options.parse_args(&mut args.clone()).unwrap();
     let server = Orb::with_options(options).unwrap();
-    let root = server.root_poa().unwrap();
-    let id = root.activate_object(Arc::new(Echo)).unwrap();
-    root.the_poa_manager().activate().unwrap();
-    let local = root.id_to_reference(&id).unwrap();
+    let local = activate(&server, Arc::new(Echo));
     let client = Orb::init(&mut args).unwrap();
-    let ior = server.object_to_string(Some(&local)).unwrap();
-    let obj = client.string_to_object(&ior).unwrap().unwrap();
+    let obj = remote(&client, &server, &local);
     (server, client, obj)
 }
 

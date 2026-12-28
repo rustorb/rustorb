@@ -8,9 +8,12 @@ use std::thread;
 use std::time::Duration;
 
 use rustorb_core::{
-    CompletionStatus, EndpointAddr, Exception, InStream, ObjectRef, Orb, OrbOptions, Reply,
-    Servant, ServerReply, SystemException, SystemExceptionKind, minor,
+    CompletionStatus, Exception, InStream, ObjectRef, Orb, OrbOptions, Reply, Servant, ServerReply,
+    SystemException, SystemExceptionKind, minor,
 };
+
+mod support;
+use support::{remote, server_options, system};
 
 const TEST_ID: &str = "IDL:test/Ami:1.0";
 const OOPS_ID: &str = "IDL:test/Oops:1.0";
@@ -57,38 +60,16 @@ impl Servant for TestServant {
                 self.posted.lock().unwrap().push(v);
                 Ok(())
             }
-            _ => Err(SystemException::new(
+            _ => Err(support::sys(
                 SystemExceptionKind::BAD_OPERATION,
                 minor::UNKNOWN_OPERATION,
-                CompletionStatus::No,
             )),
         }
     }
 }
 
-fn server_options() -> OrbOptions {
-    OrbOptions {
-        endpoints: vec![EndpointAddr {
-            host: "127.0.0.1".into(),
-            port: 0,
-        }],
-        ..OrbOptions::default()
-    }
-}
-
 fn serve(orb: &Orb, servant: Arc<TestServant>) -> ObjectRef {
-    let root = orb.root_poa().unwrap();
-    let id = root.activate_object(servant).unwrap();
-    let obj = root.id_to_reference(&id).unwrap();
-    root.the_poa_manager().activate().unwrap();
-    obj
-}
-
-fn remote(client: &Orb, server: &Orb, obj: &ObjectRef) -> ObjectRef {
-    client
-        .string_to_object(&server.object_to_string(Some(obj)).unwrap())
-        .unwrap()
-        .unwrap()
+    support::activate(orb, servant)
 }
 
 /// What a callback saw: the result and the name of its thread.
@@ -117,14 +98,6 @@ fn wait(rx: &mpsc::Receiver<Seen>) -> Seen {
 
 fn long_of(result: Result<Reply, Exception>) -> i32 {
     result.unwrap().input().read::<i32>().unwrap()
-}
-
-fn system_of(result: Result<Reply, Exception>) -> SystemException {
-    match result {
-        Err(Exception::System(e)) => e,
-        Err(Exception::User(u)) => panic!("user exception {}", u.repository_id()),
-        Ok(_) => panic!("a reply"),
-    }
 }
 
 #[test]
@@ -179,7 +152,7 @@ fn exceptions_reach_the_callback() {
         _ => panic!("expected the user exception"),
     }
 
-    let e = system_of(wait(&send_long(&target, "nope", 0)).0);
+    let e = system(wait(&send_long(&target, "nope", 0)).0);
     assert_eq!(e.kind(), Some(SystemExceptionKind::BAD_OPERATION));
 
     // A server that is gone.
@@ -190,7 +163,7 @@ fn exceptions_reach_the_callback() {
         other.destroy().unwrap();
         r
     };
-    let e = system_of(wait(&send_long(&dead, "echo_long", 1)).0);
+    let e = system(wait(&send_long(&dead, "echo_long", 1)).0);
     assert!(
         matches!(
             e.kind(),
@@ -222,7 +195,7 @@ fn timeouts_apply() {
             let _ = tx.send(r);
         })
         .unwrap();
-    let e = system_of(rx.recv_timeout(Duration::from_secs(10)).unwrap());
+    let e = system(rx.recv_timeout(Duration::from_secs(10)).unwrap());
     assert_eq!(e.kind(), Some(SystemExceptionKind::TIMEOUT));
     assert_eq!(e.completed, CompletionStatus::Maybe);
 
@@ -243,7 +216,7 @@ fn timeouts_apply() {
         rx
     };
     target.set_call_timeout(None);
-    let e = system_of(rx.recv_timeout(Duration::from_secs(10)).unwrap());
+    let e = system(rx.recv_timeout(Duration::from_secs(10)).unwrap());
     assert_eq!(e.kind(), Some(SystemExceptionKind::TIMEOUT));
 
     client.destroy().unwrap();
@@ -294,7 +267,7 @@ fn objects_of_the_same_orb() {
             let _ = tx.send(r);
         })
         .unwrap();
-    let e = system_of(rx.recv_timeout(Duration::from_secs(1)).unwrap());
+    let e = system(rx.recv_timeout(Duration::from_secs(1)).unwrap());
     assert_eq!(e.kind(), Some(SystemExceptionKind::TIMEOUT));
     assert_eq!(e.completed, CompletionStatus::Maybe);
     // Let the servant finish before the ORB goes.
@@ -332,7 +305,7 @@ fn shut_down_orbs() {
     client.destroy().unwrap();
     let (r, outside) = rx.recv_timeout(Duration::from_secs(10)).unwrap();
     assert!(outside);
-    let e = system_of(r);
+    let e = system(r);
     assert!(
         matches!(
             e.kind(),

@@ -10,21 +10,13 @@ use rustorb_core::policy::{
     set_thread_policy_overrides, thread_policy_overrides,
 };
 use rustorb_core::{
-    Any, CompletionStatus, EndpointAddr, Exception, InStream, Lifespan, Orb, OrbOptions,
-    PolicyError, PolicyValue, ResolveError, Servant, ServerReply, SetOverrideType, SystemException,
-    SystemExceptionKind, TCKind, ThreadPolicy, TypeCode, Value, minor, set_thread_call_timeout,
+    Any, CompletionStatus, InStream, Lifespan, Orb, PolicyError, PolicyValue, ResolveError,
+    Servant, ServerReply, SetOverrideType, SystemException, SystemExceptionKind, TCKind,
+    ThreadPolicy, TypeCode, Value, minor, set_thread_call_timeout,
 };
 
-fn server_orb() -> Orb {
-    let options = OrbOptions {
-        endpoints: vec![EndpointAddr {
-            host: "127.0.0.1".into(),
-            port: 0,
-        }],
-        ..OrbOptions::default()
-    };
-    Orb::with_options(options).unwrap()
-}
+mod support;
+use support::{server_orb, system_of};
 
 fn enum_any(id: &str, members: &[&str], v: u32) -> Any {
     let tc = TypeCode::enum_tc(id, "E", members).unwrap();
@@ -36,13 +28,6 @@ fn time_t(t: u64) -> Any {
         TypeCode::simple(TCKind::ULongLong).unwrap(),
         Value::ULongLong(t),
     )
-}
-
-fn system_of(e: Exception) -> SystemException {
-    match e {
-        Exception::System(e) => e,
-        Exception::User(u) => panic!("unexpected user exception {}", u.repository_id()),
-    }
 }
 
 struct Nothing;

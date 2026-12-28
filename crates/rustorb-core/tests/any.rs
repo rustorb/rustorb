@@ -4,9 +4,11 @@ use std::sync::Arc;
 
 use rustorb_core::cdr::ByteOrder;
 use rustorb_core::{
-    Any, CompletionStatus, EndpointAddr, Exception, InStream, ObjectRef, Orb, OrbOptions, Servant,
-    ServerReply, SystemException, SystemExceptionKind, TCKind, TypeCode, Value, minor,
+    Any, CompletionStatus, Exception, InStream, ObjectRef, Orb, Servant, ServerReply,
+    SystemException, SystemExceptionKind, TCKind, TypeCode, Value, minor,
 };
+
+mod support;
 
 const ID: &str = "IDL:test/AnyEcho:1.0";
 
@@ -40,10 +42,9 @@ impl Servant for AnyEcho {
                 let text = format!("{} {}", tc.kind().name(), tc.id().unwrap_or("-"));
                 reply.output().write_string(&text)
             }
-            _ => Err(SystemException::new(
+            _ => Err(support::sys(
                 SystemExceptionKind::BAD_OPERATION,
                 minor::UNKNOWN_OPERATION,
-                CompletionStatus::No,
             )),
         }
     }
@@ -56,19 +57,9 @@ struct Fixture {
 }
 
 fn fixture() -> Fixture {
-    let server = Orb::with_options(OrbOptions {
-        endpoints: vec![EndpointAddr {
-            host: "127.0.0.1".into(),
-            port: 0,
-        }],
-        ..OrbOptions::default()
-    })
-    .unwrap();
-    let root = server.root_poa().unwrap();
-    let id = root.activate_object(Arc::new(AnyEcho)).unwrap();
-    let local = root.id_to_reference(&id).unwrap();
-    root.the_poa_manager().activate().unwrap();
-    let client = Orb::with_options(OrbOptions::default()).unwrap();
+    let server = support::server_orb();
+    let local = support::activate(&server, Arc::new(AnyEcho));
+    let client = support::client_orb();
     let ior = local.ior().to_ior_string(ByteOrder::Big).unwrap();
     let obj = client.string_to_object(&ior).unwrap().unwrap();
     Fixture {
