@@ -24,7 +24,7 @@ Dec 26, 2026 · @ysuga · [リファクタリングの計画](https://github.com
 | --- | --- | --- |
 | ビルド・テスト・`cargo fmt`・`cargo clippy -D warnings`・interop | 今の CI のまま | CI |
 | 生成コードが変わらない（rustorb で生成して入れてあるもの） | `tools/generate-rust.sh` と `git diff`（今の CI のまま） | CI |
-| Rust の公開 API が変わらない | `tools/public-api-diff.sh`（下） | 手元かクラウド |
+| Rust の公開 API が変わらない | `tools/public-api-diff.sh`（下） | CI（Public API）・手元 |
 | C ABI の宣言が変わらない | `rustorb.h` の差分が無いこと。`Ffi.java`・`Ffi.g.cs` は CI が `rustorb.h` から作り直して比べる | PR の差分・CI |
 | 各言語の API が変わらない | `python/`・`cpp/include/`・`java/`・`dotnet/`・`c/`・`ruby/` の公開している部分の差分が無いこと | PR の差分 |
 | rustorb-idl の出力が変わらない | #334 で先に入れる出力の比較のテスト（golden） | rustorb-idl の CI |
@@ -45,7 +45,7 @@ tools/public-api-diff.sh HEAD~1 rustorb-core
 
 ここで見えないもの：rustorb-python（PyO3 の拡張モジュール。Python から見える名前は `python/` の側で見る）、`Send`・`Sync` などの自動トレイトが外れたこと（`-sss` を外して `tools/public-api-diff.sh` を直せば見える。`Arc` を `Rc` に変えるような変更をした PR だけ確かめる）。
 
-CI にはまだ入れていない。入れるなら、`rustorb-core`・`-cdr`・`-giop`・`-naming`・`-ifr`・`-typesupport`・`-ffi` に触る PR で `tools/public-api-diff.sh "origin/$GITHUB_BASE_REF"` を回すジョブになる（nightly と cargo-public-api の入れる手間で数分）。nightly と cargo-public-api の版を固定しないと、rustdoc の JSON の形が変わったときに落ちる。
+CI では `.github/workflows/public-api.yml`（Public API）が、`crates/`・`Cargo.toml`・`Cargo.lock` に触る PR ごとに `tools/public-api-diff.sh "origin/<base>"` を回す。API が変わっていれば差をジョブの Summary に出して落ちる。わざと API を変える PR（機能の追加など）は、ラベル `public-api-change` を付ければ、差を出したまま通る（ラベルを付け外しするとジョブが回り直す）。nightly（`PUBLIC_API_TOOLCHAIN`）と cargo-public-api（`CARGO_PUBLIC_API_VERSION`）の版はワークフローで固定している。rustdoc の JSON の形は nightly ごとに変わるので、上げるときは 2 つを一緒に上げ、main で差が出ないことを確かめる。手元で同じ版を使うときは `PUBLIC_API_TOOLCHAIN=nightly-2026-12-24 tools/public-api-diff.sh`。
 
 ### 速さを比べる
 

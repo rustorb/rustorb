@@ -16,10 +16,15 @@
 # signature, and the `#[no_mangle]` functions of rustorb-ffi (the C ABI).
 # The base commit is checked out in a temporary git worktree; its listings
 # are built there, so the working tree may have uncommitted changes.
+#
+# PUBLIC_API_TOOLCHAIN picks the toolchain (default: nightly). The CI job
+# (.github/workflows/public-api.yml) pins a dated nightly, because the
+# shape of rustdoc's JSON changes between nightlies.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/.." && pwd)"
+toolchain="${PUBLIC_API_TOOLCHAIN:-nightly}"
 base="${1:-origin/main}"
 shift || true
 crates=("$@")
@@ -38,7 +43,7 @@ trap cleanup EXIT
 git -C "$root" worktree add --detach "$work/base" "$base" >/dev/null 2>&1
 
 listing() { # DIR CRATE OUT
-  if ! (cd "$1" && cargo +nightly public-api -p "$2" -sss --color never) \
+  if ! (cd "$1" && cargo "+$toolchain" public-api -p "$2" -sss --color never) \
       > "$3" 2> "$3.log"; then
     cat "$3.log" >&2
     exit 2

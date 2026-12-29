@@ -1,0 +1,93 @@
+name: Public API
+
+# Compares the public Rust API of the published crates (rustorb-cdr, -giop,
+# -core, -naming, -ifr, -typesupport, -ffi, with the C ABI functions of
+# rustorb-ffi) between the base branch and the pull request, so that a
+# change nobody meant to make shows up before the merge (docs/refactoring.md,
+# "公開 API を確かめる").
+#
+# The job fails when the API changed. A pull request that changes the API
+# on purpose gets the label "public-api-change": the job then still shows
+# the difference, but passes.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+    paths:
+      - "crates/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "tools/public-api-diff.sh"
+      - ".github/workflows/public-api.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  # Pinned together: cargo-public-api reads rustdoc's JSON, whose format
+  # changes between nightlies. Move both at once, and check that
+  # tools/public-api-diff.sh still prints no difference on main.
+  PUBLIC_API_TOOLCHAIN: nightly-2026-12-24
+  CARGO_PUBLIC_API_VERSION: 0.53.0
+
+jobs:
+  public-api:
+    name: Public Rust API is unchanged
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The base branch is checked out in a worktree.
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.PUBLIC_API_TOOLCHAIN }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: public-api-${{ env.PUBLIC_API_TOOLCHAIN }}
+      - name: Install cargo-public-api ${{ env.CARGO_PUBLIC_API_VERSION }}
+        run: |
+          if ! cargo public-api --version 2>/dev/null | grep -qx "cargo-public-api $CARGO_PUBLIC_API_VERSION"; then
+            cargo install cargo-public-api --version "$CARGO_PUBLIC_API_VERSION" --locked --force
+          fi
+      - name: Compare with ${{ github.base_ref }}
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          INTENDED: ${{ contains(github.event.pull_request.labels.*.name, 'public-api-change') }}
+        run: |
+          set +e
+          tools/public-api-diff.sh "origin/$BASE_REF" | tee public-api.diff
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" -eq 0 ]; then
+            echo "The public Rust API is unchanged." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ "$status" -ne 1 ]; then
+            echo "::error::tools/public-api-diff.sh could not build the API listings (exit $status)"
+            exit "$status"
+          fi
+          {
+            echo "## The public Rust API changed"
+            echo
+            if [ "$INTENDED" = "true" ]; then
+              echo "The pull request has the label \`public-api-change\`, so this is taken as intended."
+            else
+              echo "If this is intended, add the label \`public-api-change\` to the pull request."
+            fi
+            echo
+            echo '```diff'
+            cat public-api.diff
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$INTENDED" = "true" ]; then
+            echo "::notice::The public Rust API changed (label public-api-change: intended)"
+            exit 0
+          fi
+          echo "::error::The public Rust API changed. Add the label public-api-change if this is intended."
+          exit 1
