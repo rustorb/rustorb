@@ -8,9 +8,12 @@ use rustorb_core::dii::{
     ArgMode, DynamicImplementation, DynamicServant, NamedValue, ServerRequest,
 };
 use rustorb_core::{
-    Any, CompletionStatus, EndpointAddr, Exception, InStream, ObjectRef, Orb, OrbOptions, Servant,
-    ServerReply, SystemException, SystemExceptionKind, TCKind, TypeCode, Value, minor,
+    Any, Exception, InStream, ObjectRef, Orb, OrbOptions, Servant, ServerReply, SystemException,
+    SystemExceptionKind, TCKind, TypeCode, Value, minor,
 };
+
+mod support;
+use support::{activate, remote, server_options, sys, system};
 
 const CALC_ID: &str = "IDL:test/Calc:1.0";
 const OOPS_ID: &str = "IDL:test/Oops:1.0";
@@ -25,10 +28,6 @@ fn double() -> TypeCode {
 
 fn oops() -> TypeCode {
     TypeCode::exception(OOPS_ID, "Oops", &[("code", long())]).unwrap()
-}
-
-fn sys(kind: SystemExceptionKind) -> SystemException {
-    SystemException::new(kind, 0, CompletionStatus::No)
 }
 
 /// The DSI servant of
@@ -97,11 +96,7 @@ impl DynamicImplementation for Calc {
             }
             "deny" => {
                 request.arguments(Vec::new())?;
-                Err(SystemException::new(
-                    SystemExceptionKind::NO_PERMISSION,
-                    3,
-                    CompletionStatus::No,
-                ))
+                Err(sys(SystemExceptionKind::NO_PERMISSION, 3))
             }
             "post" => {
                 let args = request.arguments(vec![long_in("v")])?;
@@ -115,10 +110,9 @@ impl DynamicImplementation for Calc {
                 thread::sleep(Duration::from_millis(ms as u64));
                 request.set_result(Any::new(long(), Value::Long(ms)))
             }
-            _ => Err(SystemException::new(
+            _ => Err(sys(
                 SystemExceptionKind::BAD_OPERATION,
                 minor::UNKNOWN_OPERATION,
-                CompletionStatus::No,
             )),
         }
     }
@@ -145,33 +139,9 @@ impl Servant for StaticCalc {
                 reply.output().write_i32(a + b);
                 Ok(())
             }
-            _ => Err(sys(SystemExceptionKind::BAD_OPERATION)),
+            _ => Err(sys(SystemExceptionKind::BAD_OPERATION, 0)),
         }
     }
-}
-
-fn server_options() -> OrbOptions {
-    OrbOptions {
-        endpoints: vec![EndpointAddr {
-            host: "127.0.0.1".into(),
-            port: 0,
-        }],
-        ..OrbOptions::default()
-    }
-}
-
-fn activate(orb: &Orb, servant: Arc<dyn Servant>) -> ObjectRef {
-    let root = orb.root_poa().unwrap();
-    let id = root.activate_object(servant).unwrap();
-    root.the_poa_manager().activate().unwrap();
-    root.id_to_reference(&id).unwrap()
-}
-
-fn remote(client: &Orb, server: &Orb, obj: &ObjectRef) -> ObjectRef {
-    client
-        .string_to_object(&server.object_to_string(Some(obj)).unwrap())
-        .unwrap()
-        .unwrap()
 }
 
 fn add_request(obj: &ObjectRef, a: i32, b: i32) -> rustorb_core::dii::DiiRequest {
@@ -180,13 +150,6 @@ fn add_request(obj: &ObjectRef, a: i32, b: i32) -> rustorb_core::dii::DiiRequest
         .add_in_arg("b", Any::new(long(), Value::Long(b)))
         .set_return_type(long());
     req
-}
-
-fn system<T: std::fmt::Debug>(result: Result<T, Exception>) -> SystemException {
-    match result {
-        Err(Exception::System(e)) => e,
-        other => panic!("expected a system exception, got {other:?}"),
-    }
 }
 
 /// Every kind of call of `obj`, a `Calc` of the DSI servant `calc`.

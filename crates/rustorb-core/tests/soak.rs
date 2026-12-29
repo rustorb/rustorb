@@ -16,9 +16,11 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use rustorb_core::{
-    CompletionStatus, EndpointAddr, Exception, InStream, ObjectRef, Orb, OrbOptions, Servant,
-    ServerReply, SystemException, SystemExceptionKind, minor,
+    Exception, InStream, ObjectRef, Orb, OrbOptions, Servant, ServerReply, SystemException,
+    SystemExceptionKind, minor,
 };
+
+mod support;
 
 const SOAK_ID: &str = "IDL:test/Soak:1.0";
 
@@ -47,10 +49,9 @@ impl Servant for SoakServant {
                 self.oneways.fetch_add(1, Ordering::Relaxed);
                 Ok(())
             }
-            _ => Err(SystemException::new(
+            _ => Err(support::sys(
                 SystemExceptionKind::BAD_OPERATION,
                 minor::UNKNOWN_OPERATION,
-                CompletionStatus::No,
             )),
         }
     }
@@ -267,10 +268,7 @@ fn resources_do_not_grow_over_a_long_run() {
         .unwrap_or(5);
     let length = Duration::from_secs(secs);
     let server = Orb::with_options(OrbOptions {
-        endpoints: vec![EndpointAddr {
-            host: "127.0.0.1".into(),
-            port: 0,
-        }],
+        endpoints: vec![support::loopback(0)],
         min_server_threads: 2,
         server_thread_idle_timeout: Duration::from_millis(100),
         ..OrbOptions::default()

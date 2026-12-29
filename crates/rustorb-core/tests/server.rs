@@ -21,6 +21,9 @@ use rustorb_core::{
     SystemExceptionKind, minor,
 };
 
+mod support;
+use support::{echo_long, server_orb, sys, system};
+
 const TEST_ID: &str = "IDL:test/Test:1.0";
 const OOPS_ID: &str = "IDL:test/Oops:1.0";
 
@@ -33,10 +36,6 @@ struct TestServant {
     posted: Mutex<Vec<String>>,
     calls: AtomicUsize,
     threads: Mutex<Vec<thread::ThreadId>>,
-}
-
-fn sys(kind: SystemExceptionKind, minor: u32) -> SystemException {
-    SystemException::new(kind, minor, CompletionStatus::No)
 }
 
 impl Servant for TestServant {
@@ -94,7 +93,7 @@ impl Servant for TestServant {
             "call_self" => {
                 let v = input.read::<i32>()?;
                 let this = self.this.get().unwrap();
-                let got = call_long(this, v).map_err(|e| match e {
+                let got = echo_long(this, v).map_err(|e| match e {
                     Exception::System(e) => e,
                     Exception::User(_) => sys(SystemExceptionKind::UNKNOWN, 0),
                 })?;
@@ -114,17 +113,6 @@ impl Servant for TestServant {
             )),
         }
     }
-}
-
-fn server_orb() -> Orb {
-    let options = OrbOptions {
-        endpoints: vec![EndpointAddr {
-            host: "127.0.0.1".into(),
-            port: 0,
-        }],
-        ..OrbOptions::default()
-    };
-    Orb::with_options(options).unwrap()
 }
 
 /// A PERSISTENT / USER_ID POA named `test` with `servant` active as `obj`,
@@ -150,26 +138,8 @@ fn serve(orb: &Orb, servant: Arc<TestServant>) -> (Poa, ObjectRef) {
     (poa, obj)
 }
 
-fn call_long(obj: &ObjectRef, v: i32) -> Result<i32, Exception> {
-    let reply = obj
-        .request("echo_long")
-        .args(move |out| {
-            out.write_i32(v);
-            Ok(())
-        })
-        .invoke()?;
-    Ok(reply.input().read::<i32>()?)
-}
-
 fn call_unit(obj: &ObjectRef, op: &str) -> Result<(), Exception> {
     obj.request(op).invoke().map(|_| ())
-}
-
-fn system(result: Result<impl std::fmt::Debug, Exception>) -> SystemException {
-    match result {
-        Err(Exception::System(e)) => e,
-        other => panic!("expected a system exception, got {other:?}"),
-    }
 }
 
 fn key_of(obj: &ObjectRef) -> Vec<u8> {
@@ -206,7 +176,7 @@ fn requests_reach_the_servant() {
         .unwrap();
 
     assert_eq!(remote.type_id(), TEST_ID);
-    assert_eq!(call_long(&remote, -42).unwrap(), -42);
+    assert_eq!(echo_long(&remote, -42).unwrap(), -42);
     let reply = remote
         .request("echo_string")
         .args(|out| out.write_string("caf\u{e9} \u{3042}"))
@@ -266,7 +236,7 @@ fn exceptions_go_back_to_the_client() {
     let e = system(call_unit(&obj, "panic"));
     assert!(e.is(SystemExceptionKind::UNKNOWN));
     assert_eq!(e.completed, CompletionStatus::Maybe);
-    assert_eq!(call_long(&obj, 3).unwrap(), 3);
+    assert_eq!(echo_long(&obj, 3).unwrap(), 3);
     orb.shutdown(true).unwrap();
 }
 
@@ -306,7 +276,7 @@ fn object_keys() {
     let key = key_of(&root_ref);
     assert_eq!(key[0], 0xfe);
     assert_eq!(&key[1..9], boot);
-    assert_eq!(call_long(&root_ref, 9).unwrap(), 9);
+    assert_eq!(echo_long(&root_ref, 9).unwrap(), 9);
     // The same servant gets the same id again (UNIQUE_ID).
     assert!(root_ref.is_equivalent(&root.servant_to_reference(&servant).unwrap()));
     assert_eq!(
@@ -346,7 +316,7 @@ fn unknown_objects_do_not_exist() {
     let mut targets: Vec<_> = keys.iter().map(|k| with_key(&orb, &obj, k)).collect();
     targets.push(unactivated);
     for target in &targets {
-        let e = system(call_long(target, 1));
+        let e = system(echo_long(target, 1));
         assert!(e.is(SystemExceptionKind::OBJECT_NOT_EXIST), "{e}");
         assert_eq!(e.minor, minor::NO_SUCH_OBJECT);
         assert_eq!(e.completed, CompletionStatus::No);
@@ -355,7 +325,7 @@ fn unknown_objects_do_not_exist() {
     }
 
     poa.deactivate_object(b"obj").unwrap();
-    assert!(system(call_long(&obj, 1)).is(SystemExceptionKind::OBJECT_NOT_EXIST));
+    assert!(system(echo_long(&obj, 1)).is(SystemExceptionKind::OBJECT_NOT_EXIST));
     assert_eq!(
         poa.deactivate_object(b"obj"),
         Err(PoaError::ObjectNotActive)
@@ -374,13 +344,13 @@ fn destroyed_poas_refuse_requests() {
         root.find_poa("test", false),
         Err(PoaError::AdapterNonExistent)
     );
-    assert!(system(call_long(&obj, 1)).is(SystemExceptionKind::OBJECT_NOT_EXIST));
+    assert!(system(echo_long(&obj, 1)).is(SystemExceptionKind::OBJECT_NOT_EXIST));
     assert!(!obj.locate().unwrap());
 
     // The name can be used again, and PERSISTENT keys work with the new POA.
     let (_poa, again) = serve(&orb, Arc::new(TestServant::default()));
     assert_eq!(key_of(&again), key_of(&obj));
-    assert_eq!(call_long(&obj, 2).unwrap(), 2);
+    assert_eq!(echo_long(&obj, 2).unwrap(), 2);
     orb.shutdown(true).unwrap();
 }
 
@@ -497,7 +467,7 @@ fn poa_manager_states() {
     assert!(obj.locate().unwrap());
     let (tx, rx) = mpsc::channel();
     let held = obj.clone();
-    thread::spawn(move || tx.send(call_long(&held, 11)).unwrap());
+    thread::spawn(move || tx.send(echo_long(&held, 11)).unwrap());
     assert!(rx.recv_timeout(Duration::from_millis(300)).is_err());
     manager.activate().unwrap();
     assert_eq!(
@@ -506,7 +476,7 @@ fn poa_manager_states() {
     );
 
     manager.discard_requests(true).unwrap();
-    let e = system(call_long(&obj, 1));
+    let e = system(echo_long(&obj, 1));
     assert!(e.is(SystemExceptionKind::TRANSIENT));
     assert_eq!(e.minor, minor::POA_DISCARDING);
     assert!(obj.locate().unwrap());
@@ -515,14 +485,14 @@ fn poa_manager_states() {
     manager.hold_requests(false).unwrap();
     let (tx, rx) = mpsc::channel();
     let held = obj.clone();
-    thread::spawn(move || tx.send(call_long(&held, 12)).unwrap());
+    thread::spawn(move || tx.send(echo_long(&held, 12)).unwrap());
     thread::sleep(Duration::from_millis(200));
     manager.discard_requests(false).unwrap();
     let e = system(rx.recv_timeout(Duration::from_secs(5)).unwrap());
     assert!(e.is(SystemExceptionKind::TRANSIENT));
 
     manager.deactivate(false, true).unwrap();
-    let e = system(call_long(&obj, 1));
+    let e = system(echo_long(&obj, 1));
     assert!(e.is(SystemExceptionKind::OBJ_ADAPTER));
     assert_eq!(e.minor, minor::POA_INACTIVE);
     assert!(!obj.locate().unwrap());

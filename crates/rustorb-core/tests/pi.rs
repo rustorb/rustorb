@@ -15,9 +15,12 @@ use rustorb_core::pi::{
     ServerRequestInterceptor, SlotId, reply_status,
 };
 use rustorb_core::{
-    Any, CompletionStatus, EndpointAddr, Exception, InStream, ObjectRef, Orb, OrbOptions, Servant,
-    ServerReply, SystemException, SystemExceptionKind, TCKind, TypeCode, Value,
+    Any, CompletionStatus, Exception, InStream, ObjectRef, Orb, OrbOptions, Servant, ServerReply,
+    SystemException, SystemExceptionKind, TCKind, TypeCode, Value,
 };
+
+mod support;
+use support::{remote, sys};
 
 const ECHO_ID: &str = "IDL:test/Echo:1.0";
 const OOPS_ID: &str = "IDL:test/Oops:1.0";
@@ -47,10 +50,6 @@ fn any_string(a: &Any) -> Option<String> {
         Value::String(s) => Some(s.clone()),
         _ => None,
     }
-}
-
-fn sys(kind: SystemExceptionKind, minor: u32) -> SystemException {
-    SystemException::new(kind, minor, CompletionStatus::No)
 }
 
 // --- the servant -----------------------------------------------------------------
@@ -398,10 +397,7 @@ impl Fixture {
             fail: false,
         });
         let orb = Orb::with_options(OrbOptions {
-            endpoints: vec![EndpointAddr {
-                host: "127.0.0.1".into(),
-                port: 0,
-            }],
+            endpoints: vec![support::loopback(0)],
             initializers: vec![init.clone()],
             ..options
         })
@@ -424,13 +420,6 @@ impl Fixture {
         let id = root.activate_object(echo).unwrap();
         root.id_to_reference(&id).unwrap()
     }
-}
-
-fn remote(client: &Orb, server: &Orb, obj: &ObjectRef) -> ObjectRef {
-    client
-        .string_to_object(&server.object_to_string(Some(obj)).unwrap())
-        .unwrap()
-        .unwrap()
 }
 
 fn call_slot(obj: &ObjectRef) -> Result<String, Exception> {
@@ -1114,10 +1103,7 @@ impl OrbInitializer for ArgsInit {
 fn dii_and_dsi_arguments() {
     let log = Log::default();
     let options = || OrbOptions {
-        endpoints: vec![EndpointAddr {
-            host: "127.0.0.1".into(),
-            port: 0,
-        }],
+        endpoints: vec![support::loopback(0)],
         initializers: vec![Arc::new(ArgsInit(Arc::clone(&log)))],
         ..OrbOptions::default()
     };

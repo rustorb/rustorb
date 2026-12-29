@@ -5,9 +5,12 @@ use std::thread;
 use std::time::Duration;
 
 use rustorb_core::{
-    CompletionStatus, EndpointAddr, Exception, InStream, ObjectRef, Orb, OrbOptions, Servant,
-    ServerReply, SystemException, SystemExceptionKind, minor,
+    CompletionStatus, Exception, InStream, ObjectRef, Orb, OrbOptions, Servant, ServerReply,
+    SystemException, SystemExceptionKind, minor,
 };
+
+mod support;
+use support::{echo_long, remote, server_options, sys, system};
 
 const TEST_ID: &str = "IDL:test/Async:1.0";
 
@@ -37,9 +40,9 @@ impl Servant for TestServant {
             // A blocking call from the servant, to its own object.
             "call_self" => {
                 let v = input.read::<i32>()?;
-                let got = call_long(self.this.get().unwrap(), v).map_err(|e| match e {
+                let got = echo_long(self.this.get().unwrap(), v).map_err(|e| match e {
                     Exception::System(e) => e,
-                    Exception::User(_) => sys(SystemExceptionKind::UNKNOWN),
+                    Exception::User(_) => sys(SystemExceptionKind::UNKNOWN, 0),
                 })?;
                 reply.output().write_i32(got + 1);
                 Ok(())
@@ -54,26 +57,11 @@ impl Servant for TestServant {
                 self.posted.lock().unwrap().push(v);
                 Ok(())
             }
-            _ => Err(SystemException::new(
+            _ => Err(sys(
                 SystemExceptionKind::BAD_OPERATION,
                 minor::UNKNOWN_OPERATION,
-                CompletionStatus::No,
             )),
         }
-    }
-}
-
-fn sys(kind: SystemExceptionKind) -> SystemException {
-    SystemException::new(kind, 0, CompletionStatus::No)
-}
-
-fn server_options() -> OrbOptions {
-    OrbOptions {
-        endpoints: vec![EndpointAddr {
-            host: "127.0.0.1".into(),
-            port: 0,
-        }],
-        ..OrbOptions::default()
     }
 }
 
@@ -87,25 +75,6 @@ fn serve(orb: &Orb, servant: Arc<TestServant>) -> ObjectRef {
     obj
 }
 
-/// A reference of `client` to `obj` of another ORB.
-fn remote(client: &Orb, server: &Orb, obj: &ObjectRef) -> ObjectRef {
-    client
-        .string_to_object(&server.object_to_string(Some(obj)).unwrap())
-        .unwrap()
-        .unwrap()
-}
-
-fn call_long(obj: &ObjectRef, v: i32) -> Result<i32, Exception> {
-    let reply = obj
-        .request("echo_long")
-        .args(move |out| {
-            out.write_i32(v);
-            Ok(())
-        })
-        .invoke()?;
-    Ok(reply.input().read::<i32>()?)
-}
-
 async fn call_long_async(obj: &ObjectRef, op: &str, v: i32) -> Result<i32, Exception> {
     let reply = obj
         .request_async(op)
@@ -116,13 +85,6 @@ async fn call_long_async(obj: &ObjectRef, op: &str, v: i32) -> Result<i32, Excep
         .invoke()
         .await?;
     Ok(reply.input().read::<i32>()?)
-}
-
-fn system<T: std::fmt::Debug>(result: Result<T, Exception>) -> SystemException {
-    match result {
-        Err(Exception::System(e)) => e,
-        other => panic!("expected a system exception, got {other:?}"),
-    }
 }
 
 fn multi_thread() -> tokio::runtime::Runtime {
@@ -170,13 +132,13 @@ fn async_calls_on_a_shared_runtime() {
             .unwrap();
         // A user of the async API is not refused, but the blocking API is
         // (it would block a worker of the runtime it needs).
-        let e = system(call_long(&target, 1));
+        let e = system(echo_long(&target, 1));
         assert!(e.is(SystemExceptionKind::BAD_INV_ORDER));
         let e = system(call_long_async(&target, "nope", 1).await);
         assert!(e.is(SystemExceptionKind::BAD_OPERATION));
     });
     // The blocking API from a thread of its own.
-    assert_eq!(call_long(&target, 9).unwrap(), 9);
+    assert_eq!(echo_long(&target, 9).unwrap(), 9);
     let posted = servant.posted.lock().unwrap().clone();
     assert!(posted == [5] || posted.is_empty(), "{posted:?}");
 
@@ -210,7 +172,7 @@ fn an_async_call_after_a_blocking_one_does_not_wait_for_the_linger() {
         .unwrap();
     let started = std::time::Instant::now();
     for i in 0..20 {
-        assert_eq!(call_long(&target, i).unwrap(), i);
+        assert_eq!(echo_long(&target, i).unwrap(), i);
         let v = rt
             .block_on(call_long_async(&target, "echo_long", i + 100))
             .unwrap();
@@ -326,10 +288,10 @@ fn the_runtime_shut_down_first() {
     let obj = serve(&server, Arc::new(TestServant::default()));
     let client = Orb::with_runtime(OrbOptions::default(), rt.handle().clone());
     let target = remote(&client, &server, &obj);
-    assert_eq!(call_long(&target, 1).unwrap(), 1);
+    assert_eq!(echo_long(&target, 1).unwrap(), 1);
     drop(rt);
     // Calls fail, and destroying the ORBs still returns.
-    let e = system(call_long(&target, 2));
+    let e = system(echo_long(&target, 2));
     assert!(
         e.is(SystemExceptionKind::COMM_FAILURE) || e.is(SystemExceptionKind::TRANSIENT),
         "{e:?}"

@@ -15,9 +15,12 @@ use std::time::{Duration, Instant};
 use rustorb_core::cdr::ByteOrder;
 use rustorb_core::giop::{IiopProfile, Ior, UnixTrans, Version, component_tag};
 use rustorb_core::{
-    Bidirectional, CompletionStatus, EndpointAddr, Exception, InStream, ObjectRef, Orb, OrbOptions,
-    Policy, Servant, ServerReply, SystemException, SystemExceptionKind, minor,
+    Bidirectional, CompletionStatus, Exception, InStream, ObjectRef, Orb, OrbOptions, Policy,
+    Servant, ServerReply, SystemException, SystemExceptionKind, minor,
 };
+
+mod support;
+use support::{echo_long, remote};
 
 const ECHO_ID: &str = "IDL:test/UnixEcho:1.0";
 
@@ -72,24 +75,12 @@ impl Servant for Echo {
                 reply.output().write_i32(v + 1);
                 Ok(())
             }
-            _ => Err(SystemException::new(
+            _ => Err(support::sys(
                 SystemExceptionKind::BAD_OPERATION,
                 minor::UNKNOWN_OPERATION,
-                CompletionStatus::No,
             )),
         }
     }
-}
-
-fn echo_long(obj: &ObjectRef, v: i32) -> Result<i32, Exception> {
-    let reply = obj
-        .request("echo_long")
-        .args(move |out| {
-            out.write_i32(v);
-            Ok(())
-        })
-        .invoke()?;
-    Ok(reply.input().read::<i32>()?)
 }
 
 /// A new empty directory for sockets, removed when dropped.
@@ -123,10 +114,7 @@ impl Drop for TempDir {
 fn unix_options(paths: &[String], tcp: bool) -> OrbOptions {
     OrbOptions {
         endpoints: if tcp {
-            vec![EndpointAddr {
-                host: "127.0.0.1".into(),
-                port: 0,
-            }]
+            vec![support::loopback(0)]
         } else {
             Vec::new()
         },
@@ -136,17 +124,7 @@ fn unix_options(paths: &[String], tcp: bool) -> OrbOptions {
 }
 
 fn serve(orb: &Orb, servant: Arc<Echo>) -> ObjectRef {
-    let root = orb.root_poa().unwrap();
-    let id = root.activate_object(servant).unwrap();
-    root.the_poa_manager().activate().unwrap();
-    root.id_to_reference(&id).unwrap()
-}
-
-fn remote(client: &Orb, server: &Orb, obj: &ObjectRef) -> ObjectRef {
-    client
-        .string_to_object(&server.object_to_string(Some(obj)).unwrap())
-        .unwrap()
-        .unwrap()
+    support::activate(orb, servant)
 }
 
 fn unix_components(obj: &ObjectRef) -> (IiopProfile, Vec<UnixTrans>) {
@@ -480,14 +458,8 @@ fn bidirectional_giop_over_a_unix_socket() {
     // listens on: only the connection the client offered reaches it.
     let client = Orb::with_options(OrbOptions {
         offer_bidir: true,
-        endpoints: vec![EndpointAddr {
-            host: "127.0.0.1".into(),
-            port: 0,
-        }],
-        endpoint_publish: Some(EndpointAddr {
-            host: "127.0.0.1".into(),
-            port: 1,
-        }),
+        endpoints: vec![support::loopback(0)],
+        endpoint_publish: Some(support::loopback(1)),
         ..OrbOptions::default()
     })
     .unwrap();

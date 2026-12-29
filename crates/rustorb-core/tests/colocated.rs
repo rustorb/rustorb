@@ -17,11 +17,14 @@ use rustorb_core::pi::{
 };
 use rustorb_core::stats::{self, Counter};
 use rustorb_core::{
-    Any, CompletionStatus, EndpointAddr, Exception, IdAssignment, InStream, Lifespan, ObjectRef,
-    Orb, OrbOptions, Poa, Policy, PolicyValue, RequestProcessing, Servant, ServantLocator,
-    ServantManager, ServantManagerError, ServantRetention, ServerReply, SetOverrideType,
-    SystemException, SystemExceptionKind, TCKind, ThreadPolicy, TypeCode, Value, minor,
+    Any, CompletionStatus, Exception, IdAssignment, InStream, Lifespan, ObjectRef, Orb, OrbOptions,
+    Poa, Policy, PolicyValue, RequestProcessing, Servant, ServantLocator, ServantManager,
+    ServantManagerError, ServantRetention, ServerReply, SetOverrideType, SystemException,
+    SystemExceptionKind, TCKind, ThreadPolicy, TypeCode, Value, minor,
 };
+
+mod support;
+use support::system;
 
 const ECHO_ID: &str = "IDL:test/Echo:1.0";
 const OOPS_ID: &str = "IDL:test/Oops:1.0";
@@ -121,10 +124,9 @@ impl Servant for Echo {
                 let name = thread::current().name().unwrap_or("").to_owned();
                 reply.output().write_string(&name)
             }
-            _ => Err(SystemException::new(
+            _ => Err(support::sys(
                 SystemExceptionKind::BAD_OPERATION,
                 minor::UNKNOWN_OPERATION,
-                CompletionStatus::No,
             )),
         }
     }
@@ -132,10 +134,7 @@ impl Servant for Echo {
 
 fn orb_with(options: OrbOptions) -> Orb {
     Orb::with_options(OrbOptions {
-        endpoints: vec![EndpointAddr {
-            host: "127.0.0.1".into(),
-            port: 0,
-        }],
+        endpoints: vec![support::loopback(0)],
         ..options
     })
     .unwrap()
@@ -162,14 +161,6 @@ fn echo_in(orb: &Orb, name: &str, policies: &[Policy]) -> (Poa, Arc<Echo>, Objec
 
 fn ping(obj: &ObjectRef) -> Result<(), Exception> {
     obj.request("ping").invoke().map(|_| ())
-}
-
-fn system(r: Result<impl Sized, Exception>) -> SystemException {
-    match r {
-        Err(Exception::System(e)) => e,
-        Err(Exception::User(u)) => panic!("user exception {}", u.repository_id()),
-        Ok(_) => panic!("no exception"),
-    }
 }
 
 fn mix(obj: &ObjectRef) -> Result<(), Exception> {
@@ -409,10 +400,9 @@ impl ServantLocator for Locator {
     ) -> Result<(Arc<dyn Servant>, rustorb_core::Cookie), ServantManagerError> {
         match id {
             b"away" => Err(ServantManagerError::ForwardRequest(self.to.clone())),
-            b"denied" => Err(ServantManagerError::System(SystemException::new(
+            b"denied" => Err(ServantManagerError::System(support::sys(
                 SystemExceptionKind::NO_PERMISSION,
                 3,
-                CompletionStatus::No,
             ))),
             _ => Ok((self.echo.clone(), Box::new(()))),
         }

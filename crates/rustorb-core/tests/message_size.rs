@@ -4,9 +4,12 @@
 use std::sync::Arc;
 
 use rustorb_core::{
-    CompletionStatus, EndpointAddr, InStream, ObjectRef, Orb, OrbOptions, Servant, ServerReply,
-    SystemException, SystemExceptionKind,
+    CompletionStatus, InStream, ObjectRef, Orb, OrbOptions, Servant, ServerReply, SystemException,
+    SystemExceptionKind,
 };
+
+mod support;
+use support::{activate, remote, server_options};
 
 const ECHO_ID: &str = "IDL:test/Echo:1.0";
 
@@ -35,11 +38,7 @@ impl Servant for Echo {
                 reply.output().write_octet_seq(&data)?;
                 Ok(())
             }
-            _ => Err(SystemException::new(
-                SystemExceptionKind::BAD_OPERATION,
-                0,
-                CompletionStatus::No,
-            )),
+            _ => Err(support::sys(SystemExceptionKind::BAD_OPERATION, 0)),
         }
     }
 }
@@ -51,22 +50,12 @@ fn args(s: &str) -> Vec<String> {
 /// A server ORB with one Echo object and a client ORB with the object's
 /// reference, each with its own ORB arguments.
 fn pair(server_args: &str, client_args: &str) -> (Orb, Orb, ObjectRef) {
-    let mut options = OrbOptions {
-        endpoints: vec![EndpointAddr {
-            host: "127.0.0.1".into(),
-            port: 0,
-        }],
-        ..OrbOptions::default()
-    };
+    let mut options = server_options();
     options.parse_args(&mut args(server_args)).unwrap();
     let server = Orb::with_options(options).unwrap();
-    let root = server.root_poa().unwrap();
-    let id = root.activate_object(Arc::new(Echo)).unwrap();
-    root.the_poa_manager().activate().unwrap();
-    let local = root.id_to_reference(&id).unwrap();
+    let local = activate(&server, Arc::new(Echo));
     let client = Orb::init(&mut args(client_args)).unwrap();
-    let ior = server.object_to_string(Some(&local)).unwrap();
-    let obj = client.string_to_object(&ior).unwrap().unwrap();
+    let obj = remote(&client, &server, &local);
     (server, client, obj)
 }
 
