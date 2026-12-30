@@ -67,6 +67,7 @@ mod idle;
 pub mod iop;
 pub mod name;
 mod object;
+mod options;
 mod orb;
 pub mod pi;
 mod poa;
@@ -93,7 +94,8 @@ pub use exception::{
 };
 pub use fixed::{Fixed, ParseFixedError};
 pub use object::{AsyncRequest, CallbackRequest, ObjectRef, Reply, Request};
-pub use orb::{ClientAuth, EndpointAddr, Orb, OrbOptions, ResolveError, TlsOptions};
+pub use options::{ClientAuth, EndpointAddr, OrbOptions, TlsOptions};
+pub use orb::{Orb, ResolveError};
 pub use poa::{
     Bidirectional, IdAssignment, IdUniqueness, ImplicitActivation, Lifespan, ObjectId, Poa,
     PoaCurrent, PoaError, PoaManager, PoaManagerFactory, PoaManagerState, Policies, Policy,
